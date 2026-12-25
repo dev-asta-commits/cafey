@@ -5,6 +5,7 @@ import { protectedProcedure, publicProcedure, router } from '../init';
 import { palette, user } from '../../db/schema';
 import type { DB } from '../../db';
 import type { CustomTheme, SavedPalette, SharedPalette } from '@syncfocus/shared';
+import { enforceLimit, lookupLimiter, writeLimiter } from '../../limiters';
 
 /** Max palettes a single user may keep, so the library can't grow unbounded. */
 const MAX_PALETTES = 50;
@@ -103,6 +104,7 @@ export const paletteRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      enforceLimit(ctx, writeLimiter, 'palette.save');
       const theme = JSON.stringify(input.theme);
 
       if (input.id) {
@@ -143,6 +145,7 @@ export const paletteRouter = router({
   remove: protectedProcedure
     .input(z.object({ id: z.string().max(64) }))
     .mutation(async ({ ctx, input }) => {
+      enforceLimit(ctx, writeLimiter, 'palette.remove');
       await requireOwned(ctx.db, ctx.user.id, input.id);
       await ctx.db.delete(palette).where(eq(palette.id, input.id));
       return { ok: true } as const;
@@ -152,6 +155,7 @@ export const paletteRouter = router({
   share: protectedProcedure
     .input(z.object({ id: z.string().max(64), enabled: z.boolean() }))
     .mutation(async ({ ctx, input }) => {
+      enforceLimit(ctx, writeLimiter, 'palette.share');
       const owned = await requireOwned(ctx.db, ctx.user.id, input.id);
       let code: string | null = owned.shareCode;
 
@@ -184,6 +188,7 @@ export const paletteRouter = router({
   get: publicProcedure
     .input(z.object({ code: z.string().trim().min(4).max(32) }))
     .query(async ({ ctx, input }): Promise<SharedPalette> => {
+      enforceLimit(ctx, lookupLimiter, 'palette.get');
       const code = input.code.toUpperCase();
       const [row] = await ctx.db
         .select({ p: palette, author: user.name })
@@ -203,6 +208,7 @@ export const paletteRouter = router({
   import: protectedProcedure
     .input(z.object({ code: z.string().trim().min(4).max(32) }))
     .mutation(async ({ ctx, input }): Promise<SavedPalette> => {
+      enforceLimit(ctx, lookupLimiter, 'palette.import');
       const code = input.code.toUpperCase();
       const [source] = await ctx.db
         .select({ p: palette, author: user.name })

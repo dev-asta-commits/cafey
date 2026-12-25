@@ -4,6 +4,7 @@ import { protectedProcedure, router } from '../init';
 import { userPref } from '../../db/schema';
 import type { DB } from '../../db';
 import type { UserPrefs, ThemeId, CustomTheme } from '@syncfocus/shared';
+import { enforceLimit, writeLimiter } from '../../limiters';
 
 const THEMES = [
   'midnight',
@@ -94,9 +95,13 @@ export const prefsRouter = router({
         zen: z.boolean().optional(),
       }),
     )
-    .mutation(async ({ ctx, input }) => upsert(ctx.db, ctx.user.id, input)),
+    .mutation(async ({ ctx, input }) => {
+      enforceLimit(ctx, writeLimiter, 'prefs.set');
+      return upsert(ctx.db, ctx.user.id, input);
+    }),
 
   reset: protectedProcedure.mutation(async ({ ctx }) => {
+    enforceLimit(ctx, writeLimiter, 'prefs.reset');
     const [row] = await ctx.db
       .insert(userPref)
       .values({ userId: ctx.user.id, ...DEFAULT_PREFS, customTheme: null })

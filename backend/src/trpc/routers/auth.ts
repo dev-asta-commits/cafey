@@ -4,6 +4,7 @@ import { protectedProcedure, publicProcedure, router } from '../init';
 import { env } from '../../env';
 import { focusSession } from '../../db/schema';
 import { summarize, computeStreak, type SessionRow } from '../../stats';
+import { enforceLimit, writeLimiter } from '../../limiters';
 
 export type SocialProvider = 'google' | 'github';
 
@@ -53,6 +54,7 @@ export const authRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      enforceLimit(ctx, writeLimiter, 'auth.updateProfile');
       const patch: { updatedAt: Date; name?: string; image?: string | null } = {
         updatedAt: new Date(),
       };

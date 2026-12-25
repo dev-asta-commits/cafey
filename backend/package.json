@@ -23,7 +23,7 @@
     "@syncfocus/shared": "workspace:*",
     "@trpc/server": "^11.0.0-rc.700",
     "better-auth": "^1.1.16",
-    "drizzle-orm": "^0.38.3",
+    "drizzle-orm": "^0.45.4",
     "nodemailer": "^11.1.0",
     "pg": "^8.13.1",
     "ws": "^8.18.0",
@@ -35,6 +35,6 @@
     "@types/pg": "^8.11.10",
     "@types/ws": "^8.5.13",
     "bun-types": "latest",
-    "drizzle-kit": "^0.30.1"
+    "drizzle-kit": "^0.31.11"
   }
 }

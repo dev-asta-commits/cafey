@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { and, eq, ne, or, desc, inArray } from 'drizzle-orm';
+import { TRPCError } from '@trpc/server';
 import { protectedProcedure, router } from '../init';
 import { friendship, room, roomMember, user } from '../../db/schema';
+import { enforceLimit, lookupLimiter, writeLimiter } from '../../limiters';
 
 export const friendsRouter = router({
   /** Accepted friends with live status derived from their active room membership. */
@@ -56,8 +58,9 @@ export const friendsRouter = router({
 
   /** Search users to add as friends (excludes self + existing edges). */
   search: protectedProcedure
-    .input(z.object({ query: z.string().min(1) }))
+    .input(z.object({ query: z.string().trim().min(1).max(64) }))
     .query(async ({ ctx, input }) => {
+      enforceLimit(ctx, lookupLimiter, 'friends.search');
       const people = await ctx.db
         .select({ id: user.id, name: user.name, image: user.image, email: user.email })
         .from(user)
@@ -69,8 +72,17 @@ export const friendsRouter = router({
     }),
 
   request: protectedProcedure
-    .input(z.object({ friendId: z.string(), accept: z.boolean().default(false) }))
+    .input(z.object({ friendId: z.string().max(64), accept: z.boolean().default(false) }))
     .mutation(async ({ ctx, input }) => {
+      enforceLimit(ctx, writeLimiter, 'friends.request');
+      if (input.friendId === ctx.user.id) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cannot friend yourself' });
+      }
+      const [target] = await ctx.db
+        .select({ id: user.id })
+        .from(user)
+        .where(eq(user.id, input.friendId));
+      if (!target) throw new TRPCError({ code: 'NOT_FOUND', message: 'No such user' });
       await ctx.db
         .insert(friendship)
         .values({
@@ -83,22 +95,21 @@ export const friendsRouter = router({
     }),
 
   accept: protectedProcedure
-    .input(z.object({ friendId: z.string() }))
+    .input(z.object({ friendId: z.string().max(64) }))
     .mutation(async ({ ctx, input }) => {
-      // Accept either direction of the pending edge.
+      enforceLimit(ctx, writeLimiter, 'friends.accept');
+      if (input.friendId === ctx.user.id) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cannot accept yourself' });
+      }
+      // Only the recipient of a pending request (incoming edge) can accept it.
       await ctx.db
         .update(friendship)
         .set({ status: 'accepted' })
         .where(
-          or(
-            and(
-              eq(friendship.userId, input.friendId),
-              eq(friendship.friendId, ctx.user.id),
-            ),
-            and(
-              eq(friendship.userId, ctx.user.id),
-              eq(friendship.friendId, input.friendId),
-            ),
+          and(
+            eq(friendship.userId, input.friendId),
+            eq(friendship.friendId, ctx.user.id),
+            eq(friendship.status, 'pending'),
           ),
         );
       return { ok: true };

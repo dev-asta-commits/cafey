@@ -6,6 +6,7 @@ import { focusSession, friendship, user } from '../../db/schema';
 import { summarize, dailySeries, weeklySeries, hourlyHistogram, type SessionRow } from '../../stats';
 import type { StatsRange, LeaderboardRow, ProfileData } from '@syncfocus/shared';
 import type { DB } from '../../db';
+import { enforceLimit, lookupLimiter, writeLimiter } from '../../limiters';
 
 const rangeSchema = z.enum(['week', 'month', 'all']);
 
@@ -89,6 +90,7 @@ export const statsRouter = router({
   compare: protectedProcedure
     .input(z.object({ friendId: z.string() }))
     .query(async ({ ctx, input }) => {
+      enforceLimit(ctx, lookupLimiter, 'stats.compare');
       const [mine, theirs] = await Promise.all([
         sessionsFor(ctx.db, ctx.user.id),
         sessionsFor(ctx.db, input.friendId),
@@ -121,6 +123,7 @@ export const statsRouter = router({
       }),
     )
     .query(async ({ ctx, input }): Promise<ProfileData> => {
+      enforceLimit(ctx, lookupLimiter, 'stats.profile');
       const targetId = input.userId ?? ctx.user.id;
 
       const [person] = await ctx.db
@@ -163,6 +166,7 @@ export const statsRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      enforceLimit(ctx, writeLimiter, 'stats.logSession');
       const [row] = await ctx.db
         .insert(focusSession)
         .values({

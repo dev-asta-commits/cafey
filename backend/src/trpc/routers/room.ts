@@ -1,18 +1,31 @@
 import { z } from 'zod';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, or } from 'drizzle-orm';
+import { TRPCError } from '@trpc/server';
 import { protectedProcedure, router } from '../init';
-import { message, room, roomMember, user } from '../../db/schema';
+import { friendship, message, room, roomMember, user } from '../../db/schema';
 import { hub, type HubEvent } from '../hub';
 import { nextPhase, toClock } from '../../timer';
 import type { ChatEvent, Phase, PresenceMember, RoomClock } from '@syncfocus/shared';
 import type { DB } from '../../db';
 import { metrics } from '../../metrics';
+import { chatLimiter, enforceLimit, lookupLimiter, writeLimiter } from '../../limiters';
+
+// 32 symbols → `byte % 32` is uniform (no modulo bias).
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const CODE_LENGTH = 6;
 
 function makeCode(): string {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < 6; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
-  return out;
+  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
+  return Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+}
+
+async function allocateCode(db: DB): Promise<string> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = makeCode();
+    const [clash] = await db.select({ id: room.id }).from(room).where(eq(room.code, code));
+    if (!clash) return code;
+  }
+  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Could not allocate a room code' });
 }
 
 async function loadRoom(db: DB, roomId: string) {
@@ -75,6 +88,29 @@ async function assertMember(db: DB, roomId: string, userId: string) {
   return m ?? null;
 }
 
+async function requireMember(db: DB, roomId: string, userId: string) {
+  const m = await assertMember(db, roomId, userId);
+  if (!m) throw new TRPCError({ code: 'FORBIDDEN', message: 'You are not a member of this room' });
+  return m;
+}
+
+/** Accepted friends of `userId` among `candidates` (filters invite ids). */
+async function filterAcceptedFriends(db: DB, userId: string, candidates: string[]): Promise<string[]> {
+  if (candidates.length === 0) return [];
+  const wanted = new Set(candidates);
+  const edges = await db
+    .select()
+    .from(friendship)
+    .where(
+      and(
+        eq(friendship.status, 'accepted'),
+        or(eq(friendship.userId, userId), eq(friendship.friendId, userId)),
+      ),
+    );
+  const friends = new Set(edges.map((e) => (e.userId === userId ? e.friendId : e.userId)));
+  return [...wanted].filter((id) => id !== userId && friends.has(id));
+}
+
 /** Bridge a hub channel into a tRPC async-generator subscription. */
 function stream<T>(
   roomId: string,
@@ -118,14 +154,16 @@ export const roomRouter = router({
       z.object({
         name: z.string().min(1).max(60),
         focusMin: z.number().int().min(5).max(120).default(25),
-        inviteFriendIds: z.array(z.string()).default([]),
+        inviteFriendIds: z.array(z.string().max(64)).max(50).default([]),
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      enforceLimit(ctx, writeLimiter, 'room.create');
+      const code = await allocateCode(ctx.db);
       const [row] = await ctx.db
         .insert(room)
         .values({
-          code: makeCode(),
+          code,
           name: input.name,
           hostId: ctx.user.id,
           focusMin: input.focusMin,
@@ -134,7 +172,8 @@ export const roomRouter = router({
         })
         .returning();
 
-      const members = [ctx.user.id, ...input.inviteFriendIds];
+      const invited = await filterAcceptedFriends(ctx.db, ctx.user.id, input.inviteFriendIds);
+      const members = [ctx.user.id, ...invited];
       await ctx.db
         .insert(roomMember)
         .values(members.map((uid) => ({ roomId: row!.id, userId: uid })))
@@ -148,6 +187,7 @@ export const roomRouter = router({
   byCode: protectedProcedure
     .input(z.object({ code: z.string().min(4).max(12) }))
     .query(async ({ ctx, input }) => {
+      enforceLimit(ctx, lookupLimiter, 'room.byCode');
       const [row] = await ctx.db
         .select()
         .from(room)
@@ -163,6 +203,7 @@ export const roomRouter = router({
   join: protectedProcedure
     .input(z.object({ code: z.string().min(4).max(12) }))
     .mutation(async ({ ctx, input }) => {
+      enforceLimit(ctx, lookupLimiter, 'room.join');
       const [row] = await ctx.db
         .select()
         .from(room)
@@ -181,6 +222,8 @@ export const roomRouter = router({
   leave: protectedProcedure
     .input(z.object({ roomId: z.string() }))
     .mutation(async ({ ctx, input }) => {
+      const member = await assertMember(ctx.db, input.roomId, ctx.user.id);
+      if (!member) return { ok: true };
       await ctx.db
         .delete(roomMember)
         .where(
@@ -201,7 +244,8 @@ export const roomRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      if (!(await assertMember(ctx.db, input.roomId, ctx.user.id))) return null;
+      enforceLimit(ctx, writeLimiter, 'room.start');
+      await requireMember(ctx.db, input.roomId, ctx.user.id);
       const [row] = await ctx.db
         .update(room)
         .set({
@@ -225,7 +269,8 @@ export const roomRouter = router({
   skip: protectedProcedure
     .input(z.object({ roomId: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      if (!(await assertMember(ctx.db, input.roomId, ctx.user.id))) return null;
+      enforceLimit(ctx, writeLimiter, 'room.skip');
+      await requireMember(ctx.db, input.roomId, ctx.user.id);
       const current = await loadRoom(ctx.db, input.roomId);
       if (!current) return null;
       const { phase, round } = nextPhase({
@@ -258,19 +303,21 @@ export const roomRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      await ctx.db
+      const res = await ctx.db
         .update(roomMember)
         .set({ state: input.state })
         .where(
           and(eq(roomMember.roomId, input.roomId), eq(roomMember.userId, ctx.user.id)),
-        );
-      await broadcastPresence(ctx.db, input.roomId);
+        )
+        .returning({ userId: roomMember.userId });
+      if (res.length > 0) await broadcastPresence(ctx.db, input.roomId);
       return { ok: true };
     }),
 
   history: protectedProcedure
-    .input(z.object({ roomId: z.string(), limit: z.number().int().max(200).default(60) }))
+    .input(z.object({ roomId: z.string().max(64), limit: z.number().int().min(1).max(200).default(60) }))
     .query(async ({ ctx, input }) => {
+      await requireMember(ctx.db, input.roomId, ctx.user.id);
       const rows = await ctx.db
         .select({
           id: message.id,
@@ -303,9 +350,11 @@ export const roomRouter = router({
 
   send: protectedProcedure
     .input(
-      z.object({ roomId: z.string(), body: z.string().min(1).max(500) }),
+      z.object({ roomId: z.string().max(64), body: z.string().trim().min(1).max(500) }),
     )
     .mutation(async ({ ctx, input }) => {
+      enforceLimit(ctx, chatLimiter, 'room.send');
+      await requireMember(ctx.db, input.roomId, ctx.user.id);
       const [row] = await ctx.db
         .insert(message)
         .values({ roomId: input.roomId, userId: ctx.user.id, body: input.body, kind: 'chat' })
@@ -328,8 +377,10 @@ export const roomRouter = router({
     }),
 
   react: protectedProcedure
-    .input(z.object({ roomId: z.string(), emoji: z.string().min(1).max(8) }))
+    .input(z.object({ roomId: z.string().max(64), emoji: z.string().min(1).max(8) }))
     .mutation(async ({ ctx, input }) => {
+      enforceLimit(ctx, chatLimiter, 'room.react');
+      await requireMember(ctx.db, input.roomId, ctx.user.id);
       const [row] = await ctx.db
         .insert(message)
         .values({ roomId: input.roomId, userId: ctx.user.id, body: input.emoji, kind: 'reaction' })
@@ -353,32 +404,44 @@ export const roomRouter = router({
 
   // ── WebSocket subscriptions (server-authoritative, PLAN.md §4/§6) ──────
   onState: protectedProcedure
-    .input(z.object({ roomId: z.string() }))
-    .subscription(({ ctx, input }) =>
-      stream<RoomClock>(
+    .input(z.object({ roomId: z.string().max(64) }))
+    .subscription(({ ctx, input }) => {
+      const guard = async () => {
+        await requireMember(ctx.db, input.roomId, ctx.user.id);
+      };
+      return stream<RoomClock>(
         input.roomId,
         (e) => (e.type === 'state' ? e.clock : undefined),
-        async () => (await loadClock(ctx.db, input.roomId)) ?? undefined,
-      )(),
-    ),
+        async () => {
+          await guard();
+          return (await loadClock(ctx.db, input.roomId)) ?? undefined;
+        },
+      )();
+    }),
 
   onPresence: protectedProcedure
-    .input(z.object({ roomId: z.string() }))
+    .input(z.object({ roomId: z.string().max(64) }))
     .subscription(({ ctx, input }) =>
       stream<PresenceMember[]>(
         input.roomId,
         (e) => (e.type === 'presence' ? e.members : undefined),
-        () => loadPresence(ctx.db, input.roomId),
+        async () => {
+          await requireMember(ctx.db, input.roomId, ctx.user.id);
+          return loadPresence(ctx.db, input.roomId);
+        },
       )(),
     ),
 
   onMessage: protectedProcedure
-    .input(z.object({ roomId: z.string() }))
-    .subscription(({ input }) =>
+    .input(z.object({ roomId: z.string().max(64) }))
+    .subscription(({ ctx, input }) =>
       stream<ChatEvent>(
         input.roomId,
         (e) => (e.type === 'message' ? e.message : undefined),
-        async () => undefined,
+        async () => {
+          await requireMember(ctx.db, input.roomId, ctx.user.id);
+          return undefined;
+        },
       )(),
     ),
 });
