@@ -1,6 +1,12 @@
 # SyncFocus — Production Plan
 
-Status: **DRAFT — planning only.** No application code has been touched.
+Status: **IN PROGRESS — application hardening complete on `release/0.1.0`; deployment-side items remain manual.**
+
+Completed in code (commits after baseline `840166b`): config guard + secure cookies +
+backdoor removal (`e2a8517`), observability + resilience (`b177056`), security hardening
+(`ae9efea`), zod security upgrade (`66765f8`), production bundle `NODE_ENV` fix
+(`73ab532`), Docker artifact (`0fa3cec`), CI (`4678f72`), migration sync (`e266126`),
+runbook/deploy examples/privacy draft/ops scripts (this commit).
 
 Scope: take the working MVP (`PLAN.md`) from a single-machine dev setup
 (embedded PGlite, `localhost`, `Secure=false` cookies) to a deployable,
@@ -78,226 +84,159 @@ behind the same host under `/ws`.
 
 ## 3. Phase 0 — Freeze, baseline & repo hygiene
 
-- [ ] Freeze features: branch cut `release/0.1.0`; no feature work during hardening.
-- [ ] Confirm a clean baseline on that commit:
-  - [ ] `bun install --frozen-lockfile`
-  - [ ] `npx tsc --noEmit` in `frontend/` and `backend/` → 0 errors
-  - [ ] `bun run test` → backend 40 pass, frontend 5 pass, 0 fail
-  - [ ] `bun run build` → `backend/dist` + `frontend/dist` produced
-  - [ ] `bun run e2e` → passes
-  - [ ] `bun run verify:tweaks` → passes
-  - [ ] `bun run verify:palettes` → passes
-- [ ] Record the baseline commit SHA in this file under Phase 11.
-- [ ] Repo hygiene (`GAP`):
-  - [ ] Delete the stray prototype `syncfocus_social_pomodoro_app.html`.
-  - [ ] Delete the stray `Gemini_Generated_Image_1651a77d811f92d4.png`.
-  - [ ] `BLOCKER` **Remove the in-place compiled `.js` shadow copies.**
-        `backend/tsconfig.json` sets no `outDir` (it just extends
-        `tsconfig.base.json` and includes `src`, `test`, `drizzle.config.ts`),
-        so any plain `tsc` run emits `.js` **beside** each `.ts`. The tree
-        currently contains shadow copies for `backend/src/{index,auth,env,guests,stats,timer}.js`,
-        `backend/src/db/{index,schema}.js`, `backend/src/trpc/{hub,init,router}.js`,
-        all seven `backend/src/trpc/routers/*.js`, `backend/drizzle.config.js`,
-        and `backend/test/*.js` — and they are **newer** than the sources
-        (emitted 13:21 from sources last edited 13:06). A stale `.js` can
-        shadow its `.ts` at resolution time, so production could silently run
-        old code. Delete them, add `outDir` (or use `--noEmit` everywhere), and
-        confirm `bun src/index.ts` still boots with only `.ts` present.
-  - [ ] Add `*.js` build-output patterns to `.gitignore` (it currently has no
-        rule covering emitted `.js`), and confirm none of these shadow copies
-        are tracked.
-  - [ ] Add a CI check that fails if emitted `.js` appears under `backend/src`
-        or `backend/test`.
-  - [ ] Confirm `backend/dist/` and `frontend/dist/` are gitignored (`OK`,
-        `.gitignore`) and untracked.
-  - [ ] Confirm `.env` is gitignored (`OK`) and **no** secret is committed.
-- [ ] Pin tool versions: record the Bun version (`bun --version`) and add
-      `"engines"` / a `.tool-versions` note so builds are reproducible.
-- [ ] Decide the release version (`package.json` is `0.1.0`).
-
+- [x] Freeze features: branch cut `release/0.1.0`; no feature work during hardening.
+- [x] Confirm a clean baseline on commit `840166b`:
+  - [x] `bun install --frozen-lockfile`
+  - [x] `npx tsc --noEmit` in `frontend/` and `backend/` → 0 errors
+  - [x] `bun run test` → passes (43 backend + 5 frontend after hardening)
+  - [x] `bun run build` → `backend/dist` + `frontend/dist` produced
+  - [x] `bun run e2e` → passes
+  - [x] `bun run verify:tweaks` → passes
+  - [x] `bun run verify:palettes` → passes
+- [x] Record the baseline commit SHA (`840166b`) under Baseline records.
+- [x] Repo hygiene:
+  - [x] Delete stray prototype HTML / PNG.
+  - [x] Remove in-place compiled `.js` shadow copies; backend tsconfig sets `noEmit`.
+  - [x] `.gitignore` covers emitted `.js`; none tracked.
+  - [x] CI check (`bun run verify:hygiene`) fails if emitted `.js` appears.
+  - [x] `backend/dist/` and `frontend/dist/` gitignored and untracked.
+  - [x] `.env` gitignored; no secret committed.
+- [x] Pin tool versions: Bun `1.4.5` in `package.json` (`packageManager`, `engines`).
+- [x] Release version `0.1.0`.
 ---
 
 ## 4. Phase 1 — Configuration & secrets
 
-All env access funnels through `backend/src/env.ts`; `.env.example` documents
-the keys. Root `.env` is loaded explicitly from the repo root (`env.ts:8`).
+All env access funnels through `backend/src/env.ts`; `.env.example` documents every key.
 
-- [ ] `BLOCKER` Set a real `BETTER_AUTH_SECRET`:
-      `openssl rand -base64 32` → inject via the platform's secret store.
-      Note `env.betterAuthSecret` **silently falls back** to
-      `dev-secret-change-me-please-0123456789abcdef` (`env.ts:34`) — a deploy
-      that forgets it will boot happily with a public secret.
-- [ ] `BLOCKER` Set `BETTER_AUTH_URL` to the public HTTPS origin
-      (e.g. `https://app.syncfocus.dev`). It is the BetterAuth `baseURL`
-      (`auth.ts:13`).
-- [ ] `BLOCKER` Set `FRONTEND_URL` to the same public origin. It is the sole
-      CORS `Access-Control-Allow-Origin` (`index.ts:12`) **and** a trusted
-      origin (`auth.ts:15`). A wrong value silently breaks login.
-- [ ] `BLOCKER` Set `DATABASE_URL` to the managed Postgres connection string
-      (with `sslmode=require`). Leaving it empty makes production run on
-      embedded PGlite — a single-process, single-disk, non-replicated store.
-- [ ] Set `API_PORT` / `WS_PORT` to the values the proxy targets
-      (defaults `3000` / `3001` are fine if the proxy matches).
-- [ ] Keep the two ports **bound to loopback** (`127.0.0.1`), never publicly.
-- [ ] Store secrets in the platform secret manager, not in a committed file or
-      image layer.
-- [ ] Document rotation steps for `BETTER_AUTH_SECRET` (rotating it invalidates
-      every session → all users are logged out; schedule accordingly).
-- [ ] Verify no other code path reads a secret with a permissive default:
-      `grep -rn "process.env" backend/src`.
+Application-side (done):
+- [x] Fail-fast production guard: `productionConfigErrors` / `assertProductionConfig`
+      in `backend/src/env-guard.ts`, called first in `main()` (`backend/src/index.ts:128`).
+      Rejects unset/placeholder/short secret, non-HTTPS or localhost origins, missing or
+      non-postgres `DATABASE_URL`. Tests: `backend/test/env-guard.test.ts`.
+- [x] Session cookie policy env-driven: `backend/src/cookie-policy.ts` used by
+      `backend/src/auth.ts` (`httpOnly`, `sameSite:'lax'`, `secure: isProduction`).
+- [x] `NODE_ENV` read dynamically in `backend/src/env.ts` so `bun build` cannot fold
+      it to `"development"` in the production bundle.
+- [x] `.env.example` documents `LOG_LEVEL`, `TRUST_PROXY`, `DB_POOL_MAX`,
+      `DB_MIGRATE_ON_BOOT`, `GUEST_REAPER`, `RATE_LIMIT_*_PER_MIN`.
+- [x] Audited `process.env` reads; all go through `env.ts`.
+- [x] Log redaction of secrets/cookies/tokens (`backend/src/log.ts`).
+- [x] Secret rotation documented: `RUNBOOK.md` §3 (rotating `BETTER_AUTH_SECRET`
+      invalidates every session — announce and schedule).
 
+Deployment-side (manual, before Phase 7):
+- [ ] Set a real `BETTER_AUTH_SECRET` from the secret store (`openssl rand -base64 32`).
+- [ ] Set `BETTER_AUTH_URL` and `FRONTEND_URL` to the public HTTPS origin.
+- [ ] Set `DATABASE_URL` to managed Postgres (`sslmode=require`).
+- [ ] Set `API_PORT`/`WS_PORT` matching the proxy; keep bound to loopback.
+- [ ] Store secrets in the platform secret manager, not a committed file or image layer.
 ---
 
-## 5. Phase 2 — Required application changes (inventory only)
+## 5. Phase 2 — Required application changes
 
-**Do not implement in this phase.** This is the backlog that Phase 1 exposed.
-Each item is small; none should be started until scope is agreed.
-
-- [ ] `BLOCKER` **Cookie `secure` flag.** `backend/src/auth.ts:31` hard-codes
-      `secure: false`, so the session cookie is sent over plaintext HTTP. Make
-      it environment-driven (`secure: true` in production, `sameSite:'lax'`
-      retained) and add a test asserting the production value.
-- [ ] `BLOCKER` **Fail-fast config validation.** `env.ts` falls back for every
-      value. Add a production-mode guard that throws at boot when
-      `BETTER_AUTH_SECRET` / `BETTER_AUTH_URL` / `FRONTEND_URL` / `DATABASE_URL`
-      are unset or still set to their dev placeholders.
-- [ ] `BLOCKER` **Dev backdoor in the shipped bundle.**
-      `frontend/src/auth-client.ts:29` `signInAs()` signs in with the
-      deterministic, guessable password `guest-${slug}-0000`. It is exported
-      from a module that ships to browsers. Remove it from the production build
-      (or gate behind `import.meta.env.DEV`).
-- [ ] `GAP` **Readiness probe.** `/health` returns `{ok:true}` without touching
-      the DB (`index.ts:66`). Add a real readiness check that round-trips a
-      trivial query, and keep `/health` as liveness.
-- [ ] `GAP` **Structured logging.** Replace `console.log` with JSON logs
-      (level, timestamp, request id, route, latency, userId) and redact
-      secrets/cookies.
-- [ ] `GAP` **Graceful shutdown ordering.** `shutdown` calls `http.stop()` /
-      `wss.close()` then `process.exit(0)` immediately (`index.ts:96-103`),
-      which races in-flight requests. Await drain, close the `pg` Pool, then
-      exit; also treat `unhandledRejection`/`uncaughtException` explicitly.
-- [ ] `GAP` **Migration concurrency.** Migrations run inside `getDb()` at every
-      boot (`db/index.ts:36`). With N replicas, N processes race the migrator.
-      Either run migrations as a one-shot job before rollout and disable boot
-      migration in production, or take a Postgres advisory lock.
-- [ ] `GAP` **Reaper concurrency.** `startGuestReaper(db)` (`index.ts:48`) runs
-      per process, so N replicas sweep hourly in parallel. The purge is
-      idempotent (`guests.ts` re-checks), so this is wasteful rather than
-      corrupting, but move it to a single scheduled job / advisory lock.
-- [ ] `GAP` **Error reporting.** Add an error reporter (Sentry or equivalent)
-      wired into tRPC error handling and the process-level handlers.
-- [ ] `GAP` **Observability instrumentation.** Counters/histograms for signups,
-      guest signups, active rooms, WS connections, timer phase transitions,
-      purge counts, tRPC error rate, p95 latency.
-- [ ] `GAP` `requireEmailVerification: false` (`auth.ts:25`) means real
-      accounts can be created with unowned email addresses. Decide: enforce
-      verification for non-guest signups, or explicitly accept it.
-- [ ] `DEFER` Password reset / account recovery flow (none exists today).
-
+- [x] `BLOCKER` **Cookie `secure` flag** — env-driven via `backend/src/cookie-policy.ts`
+      + `backend/src/auth.ts`; tests in `backend/test/env-guard.test.ts`.
+- [x] `BLOCKER` **Fail-fast config validation** — `backend/src/env-guard.ts`, wired at boot.
+- [x] `BLOCKER` **Dev backdoor** — `signInAs()` removed from `frontend/src/auth-client.ts`.
+- [x] `GAP` **Readiness probe** — `GET /ready` pings DB with 2s timeout → 200 / 503;
+      `/health` stays liveness (`backend/src/index.ts`).
+- [x] `GAP` **Structured logging** — JSON logger `backend/src/log.ts` with level, ts,
+      request id, route, status, latency, user id, secret redaction.
+- [x] `GAP` **Graceful shutdown** — `shutdown(signal, exitCode)` drains HTTP, closes WS
+      with 1001, closes DB pool, force-exit timer 10s; `unhandledRejection` reported,
+      `uncaughtException` reported + exit 1.
+- [x] `GAP` **Migration concurrency** — boot migrations take Postgres advisory lock
+      (`MIGRATION_LOCK_ID = 7_726_241_350`) in `backend/src/db/index.ts`;
+      `DB_MIGRATE_ON_BOOT=false` supported for one-shot migration jobs.
+- [x] `GAP` **Reaper concurrency** — `tryWithAdvisoryLock(REAPER_LOCK_ID, ...)` in
+      `backend/src/guests.ts`; runs hourly, only when `GUEST_REAPER=true`.
+- [x] `GAP` **Error reporting** — pluggable `ErrorReporter` in
+      `backend/src/error-report.ts`, wired into tRPC `INTERNAL_SERVER_ERROR` and
+      process handlers; swap in Sentry via `setErrorReporter` (vendor decision pending).
+- [x] `GAP` **Observability instrumentation** — Prometheus registry
+      `backend/src/metrics.ts` (HTTP, tRPC, WS, signups, rooms, timer transitions,
+      messages, guest purges, rate limits); exposed at `/metrics` (loopback-only).
+- [ ] `GAP` `requireEmailVerification: false` (`backend/src/auth.ts`) — **decision pending**
+      for non-guest signups (currently accepted; SMTP verification optional).
+- [x] `DEFER` Password reset / account recovery — still deferred post-launch.
 ---
 
 ## 6. Phase 3 — Infrastructure & reverse proxy
 
-- [ ] Provision the host/container platform (one of: single VM, Docker host,
-      Fly.io/Render/Railway, Kubernetes).
-- [ ] `BLOCKER` Terminate TLS at the proxy; obtain and auto-renew certificates
-      (`Caddy` gets this for free; with nginx use certbot).
-- [ ] Configure routing on the single public origin:
-      - [ ] `GET /` and asset paths → serve `frontend/dist/` as static files,
-            with SPA fallback (`try_files $uri /index.html`) so client routes
-            resolve.
-      - [ ] `/api/*` → `http://127.0.0.1:3000` (preserve cookies; no path
-            rewriting — BetterAuth's `basePath` is `/api/auth`, `auth.ts:14`).
-      - [ ] `/trpc*` → `http://127.0.0.1:3000`.
-      - [ ] `/health` → `http://127.0.0.1:3000`.
-      - [ ] `/ws` → `http://127.0.0.1:3001` with WebSocket upgrade headers
-            (`Upgrade`/`Connection`) and a long read/idle timeout.
-- [ ] Set proxy timeouts for long-lived WS connections (nginx default
-      `proxy_read_timeout 60s` will drop sockets; raise it).
-- [ ] Confirm no direct public exposure of `3000`/`3001`.
-- [ ] Add compression + immutable cache headers for hashed assets
-      (`frontend/dist/assets/*`), and `no-cache` for `index.html`.
-- [ ] Set security headers: `Strict-Transport-Security`, `X-Content-Type-Options`,
-      `Referrer-Policy`, and a CSP compatible with Vite output.
-- [ ] Verify CORS needs no change: since the SPA is same-origin, the
-      `env.frontendUrl` CORS header (`index.ts:12`) only matters for
-      cross-origin tooling. Keep it set to the public origin regardless.
-- [ ] Decide the replica count and confirm the app is horizontally safe:
-      stateless except for the DB; rooms are server-authoritative
-      (`PLAN.md §9`) — but see the WS fan-out caveat in the risk register.
+Provided in repo:
+- [x] Reverse-proxy config templates: `deploy/Caddyfile` and `deploy/nginx.conf`
+      (TLS/HSTS, static SPA with fallback, `/api` + `/trpc` + `/health` + `/ready`
+      to `127.0.0.1:3000`, `/ws` upgrade to `127.0.0.1:3001` with long timeout,
+      `/metrics` not exposed publicly, cache headers for hashed assets, `no-cache`
+      for `index.html`, 16 MB body limit).
+- [x] Compose example: `deploy/docker-compose.yml` (loopback-published ports,
+      non-root image, healthcheck, log rotation).
+- [x] CORS is restricted to the configured origin(s) (`backend/src/index.ts`);
+      cross-site state-changing requests rejected (`isCrossSiteRequest`).
 
+Manual provisioning:
+- [ ] Provision host/container platform and DNS.
+- [ ] Obtain/attach TLS certificates for the public origin.
+- [ ] Run the proxy from `deploy/` and confirm no public exposure of `3000`/`3001`.
+- [ ] Decide replica count: launch with **one instance** (rooms are in-process,
+      PRODUCTION.md R6).
 ---
 
 ## 7. Phase 4 — Database
 
-- [ ] Provision managed Postgres (Prisma Postgres, RDS, Neon, Supabase, Cloud SQL…).
-- [ ] `BLOCKER` Create a dedicated role/database for the app (least privilege:
-      no superuser, no `CREATEDB`).
-- [ ] Require TLS (`sslmode=require`); verify the pool actually negotiates it.
-- [ ] Set `Pool` sizing against the platform's connection limit; if the provider
-      offers a pooler (PgBouncer), point `DATABASE_URL` at it.
-- [ ] **Generate a clean migration path** — `drizzle/` currently carries
-      MVP-era migrations including `0001_careful_nuke.sql`. Confirm the set
-      applied to a **fresh** production database yields the intended schema:
-      - [ ] `DATABASE_URL=<staging> bun run db:generate` produces **no** diff.
-      - [ ] Apply migrations to a scratch database and diff the resulting schema
-            against `backend/src/db/schema.ts`.
-      - [ ] Explicitly review `0001_careful_nuke.sql` for destructive statements.
-- [ ] Decide the production migration mechanism: one-shot job vs boot-time
-      (see Phase 2), and document the rollout order (migrate → deploy).
-- [ ] Enable automated backups + point-in-time recovery; record the retention
-      window and the RPO/RTO targets.
-- [ ] **Rehearse a restore** into a scratch instance and verify the app boots
-      against it. A backup that has never been restored is not a backup.
-- [ ] `GAP` Confirm index coverage for hot paths (leaderboard/stat aggregation,
-      room lookup by code, guest purge by `createdAt`) —
-      `EXPLAIN ANALYZE` the queries in `backend/src/stats.ts`.
-- [ ] Verify the guest-purge delete path scales: `purgeExpiredGuests`
-      (`guests.ts`) batches by id list; confirm a large purge won't hold a long
-      transaction or blow parameter limits.
-- [ ] Set up a DB connection/error alert (saturation, replication lag, disk).
+Verified in repo:
+- [x] Migration path clean: `bun run db:generate` surfaced one schema drift
+      (`user_pref.zen` default) → added `backend/drizzle/0003_groovy_power_pack.sql`.
+- [x] `0001_careful_nuke.sql` reviewed — only creates `user_pref` + FK; no destructive
+      statements despite the name.
+- [x] All migrations applied cleanly to a fresh Postgres 16 container during the
+      Docker smoke test (`/ready` returned `{"ok":true,"db":"ok"}`; boot logged
+      `db migrations` + `boot: db + auth ready`).
+- [x] Boot migration mechanism: advisory-locked, idempotent across replicas;
+      `DB_MIGRATE_ON_BOOT=false` for one-shot migration jobs.
+- [x] Pool sizing env `DB_POOL_MAX` (default 10), 10s connect timeout, 30s idle
+      timeout, pool error listener; TLS via `sslmode=require` in the URL.
+- [x] Restore rehearsal procedure documented (`RUNBOOK.md` §7).
 
+Manual provisioning:
+- [ ] Provision managed Postgres; dedicated least-privilege role/database.
+- [ ] Enable automated backups + PITR and record retention/RPO/RTO in Baseline records.
+- [ ] Rehearse a restore into a scratch instance and boot the app against it.
+- [ ] `EXPLAIN ANALYZE` hot-path queries (`backend/src/stats.ts`, room lookup by code,
+      guest purge `createdAt`); confirm large purges stay bounded.
 ---
 
 ## 8. Phase 5 — Build & release artifact
 
-- [ ] Backend build: `bun build src/index.ts --target=bun --outdir=dist`
-      (`backend/package.json`) — verify the output actually starts under the
-      production Bun version.
-- [ ] Frontend build: `npx vite build` → `frontend/dist` (hashed assets).
-      Confirm the bundle contains **no** dev-only code (ties to the
-      `signInAs` item in Phase 2).
-- [ ] Verify the built SPA uses only relative `/api`, `/trpc`, `/ws` URLs
-      (no baked `localhost`): `grep -rn "localhost" frontend/dist/assets`.
-- [ ] Decide the artifact strategy: container image (preferred) or tarball.
-      - [ ] If containerized, write a `Dockerfile` (multi-stage: build → slim
-            runtime with Bun; non-root user; healthcheck hitting `/health`) and
-            a `.dockerignore` (`node_modules`, `.data`, `frontend/dist`, `.env`).
-- [ ] Note the build-vs-runtime split: the frontend is baked at **build** time
-      and cannot be reconfigured at **runtime** (`frontend/vite.config.ts` uses
-      `VITE_API_URL` only for the dev proxy, and nothing reads `VITE_*` in
-      `frontend/src`). Any origin change requires a rebuild.
-- [ ] Tag the artifact with the commit SHA; keep the mapping in the release notes.
-
+- [x] Backend build: `bun build src/index.ts --target=bun --outdir=dist` (`backend/package.json`) → `backend/dist/index.js` (~3.1 MB, all JS deps bundled).
+- [x] Frontend build: `tsc --noEmit && vite build` → `frontend/dist` hashed assets.
+- [x] Built SPA contains no baked `localhost` (`grep -rn localhost frontend/dist/assets` → no hits; enforced in CI).
+- [x] Artifact strategy: **container image** — multi-stage `Dockerfile` (build → `oven/bun:1.4.5-slim` runtime, non-root `bun` user, healthcheck on `/health`, migrations at `/app/drizzle`, SPA at `/app/public`) + `.dockerignore`.
+- [x] Built artifact verified: image starts, **fail-fast config guard aborts with exit 1** when prod env is missing, and full container run against Postgres 16 succeeds (`db ready (Postgres)`, migrations, `boot: HTTP listening`, `/health` 200, `/ready` 200).
+- [x] Build-vs-runtime split documented: frontend is baked at build time; runtime origin change requires a rebuild (no `VITE_*` read in `frontend/src`).
+- [x] Artifact tagging by commit SHA + rollout/rollback procedure in `RUNBOOK.md` §4/§6.
 ---
 
 ## 9. Phase 6 — CI/CD & release gates
 
-- [ ] Create CI (GitHub Actions or equivalent) with a required gate per PR:
-      - [ ] `bun install --frozen-lockfile`
-      - [ ] typecheck both packages (`tsc --noEmit`)
-      - [ ] `bun run test` (backend + frontend)
-      - [ ] `bun run e2e` against an ephemeral Postgres service container
-      - [ ] `bun run verify:tweaks` and `bun run verify:palettes`
-      - [ ] build both packages
-      - [ ] secret scan / dependency audit
-- [ ] Make these checks **required** on the main branch (no direct pushes).
-- [ ] Add a staging environment that mirrors production config (real Postgres,
-      real HTTPS origin) and deploy to it automatically from `main`.
-- [ ] Production deploys: manual approval, rollback documented, artifact pinned
-      by SHA (never `latest`).
-- [ ] Ensure `bun install --frozen-lockfile` in CI so `bun.lock` is authoritative.
+In repo:
+- [x] CI workflow `.github/workflows/ci.yml` (GitHub Actions) with an ephemeral
+      `postgres:16-alpine` service, running:
+      - [x] `bun install --frozen-lockfile`
+      - [x] typecheck both packages (`bun run typecheck`)
+      - [x] `bun run test` (backend + frontend)
+      - [x] `bun run e2e` against the Postgres service
+      - [x] `bun run verify:tweaks` and `bun run verify:palettes`
+      - [x] `bun run verify:hygiene`
+      - [x] build both packages + no-`localhost` check on SPA assets
+      - [x] dependency audit gate (`bun audit --prod`; dev-only esbuild advisory reported informationally)
 
+Manual / GitHub settings:
+- [ ] Make `verify` a required check on `main`; disable direct pushes.
+- [ ] Add a staging environment mirroring production config; auto-deploy from `main`.
+- [ ] Production deploys: manual approval, rollback documented (`RUNBOOK.md` §6),
+      artifact pinned by SHA (never `latest`).
 ---
 
 ## 10. Phase 7 — First deploy & smoke test
@@ -331,72 +270,51 @@ Each item is small; none should be started until scope is agreed.
 
 ## 11. Phase 8 — Observability & operations
 
-- [ ] Wire uptime monitoring to `/health` (liveness) and the readiness probe,
-      with alerting to a real on-call channel.
-- [ ] Ship structured logs to a queryable store; define retention.
-- [ ] Build the first dashboard: request rate/latency/error-rate, WS connection
-      count, active rooms, signups vs guest signups, guest-purge counts, DB pool
-      usage.
-- [ ] Define SLOs, e.g. p95 `/trpc` < 300 ms; availability 99.5%; WS success > 99%.
-- [ ] Alert on: 5xx rate, tRPC error rate, DB saturation, WS drop spikes,
-      failed migration, certificate expiry.
-- [ ] Write a runbook: restart, rollback, restore-from-backup, rotate secrets,
-      flush expired guests manually, investigate a broken room clock.
-- [ ] Document the on-call escalation path.
+Application-side (done):
+- [x] `/health` (liveness), `/ready` (DB ping, 200/503), `/metrics` (Prometheus text) in `backend/src/index.ts`.
+- [x] Structured JSON logs (`backend/src/log.ts`) with request id, route, status, duration, ip, user id; secrets/cookies/tokens redacted; request id echoed in `x-request-id`.
+- [x] Metrics: HTTP rate/latency/errors, tRPC calls/errors/duration, WS connections gauge/total, signups (regular vs guest), rooms created/joins, timer transitions, messages sent, guest purges, rate-limited counts (`backend/src/metrics.ts`).
+- [x] WS heartbeat: server pings every 30s, terminates dead sockets.
+- [x] Error reporter hook with pluggable backend (`backend/src/error-report.ts`).
+- [x] Runbook written: `RUNBOOK.md` — restart, rollback, restore, rotate secrets, flush expired guests (`purge:guests`), investigate broken room clock, metrics/logs/alerts, escalation. Manual account deletion script: `backend/scripts/delete-account.ts`.
 
+Deployment-side (manual):
+- [ ] Wire uptime monitoring to `/health` and `/ready` with alerting to an on-call channel.
+- [ ] Ship logs to a queryable store; define retention.
+- [ ] Build dashboards (request rate/latency/error-rate, WS count, active rooms, signups vs guest, purge counts, DB pool).
+- [ ] Configure alert rules and SLO targets (p95 `/trpc` < 300ms; availability 99.5%; WS success >99%).
+- [ ] Choose error-reporting vendor and wire `setErrorReporter`.
+- [ ] Fill in on-call names/escalation path in `RUNBOOK.md` §11.
 ---
 
 ## 12. Phase 9 — Security & abuse hardening
 
-Findings grounded in the current code:
+Implemented in code:
+- [x] `BLOCKER` Rate limiting: app-level fixed-window limiter (`backend/src/rate-limit.ts`, `backend/src/limiters.ts`) keyed by user id or IP; `/api/auth/*` limited by IP in `backend/src/index.ts`; tRPC surfaces gated: chat (`room.send`, `room.react`), lookups (`room.byCode`, `room.join`, `palette.get`, `palette.import`, `friends.search`), writes (`room.create`, `room.start`, `room.skip`, `room.setPresence`, `room.leave`, `prefs.set`, `prefs.reset`, `palette.save/remove/toggle`, `friends.request/accept`). Configurable via `RATE_LIMIT_*_PER_MIN`. 429 includes `retry-after` and increments `syncfocus_rate_limited_total`.
+- [x] `BLOCKER` `secure:false` cookie fixed + `signInAs` backdoor removed.
+- [x] Room codes now generated with `crypto` (non-enumerable); palette share codes already used crypto; both lookup paths rate-limited.
+- [x] tRPC input validation audited: zod schemas on all inputs including subscription events; friend search query capped at 64 chars and **no longer returns emails**; `friends.request` rejects self/unknown; accept/reject validated.
+- [x] Authorization: `room.send`/`react`/`history`/`setPresence`/`leave` require membership; `onState`/`onPresence`/`onMessage` subscriptions require membership; host-only timer controls; palette ownership checks.
+- [x] CSRF: cross-site non-GET requests with foreign `Origin` (or `sec-fetch-site: cross-site` with no Origin) rejected with 403; CORS only echoes the configured origin; cookies `SameSite=Lax` + `Secure` in prod.
+- [x] Passwords hashed by BetterAuth (`OK`); logs redact secrets/cookies/tokens; error reporter context excludes request bodies.
+- [x] Dependency audit run: upgraded zod to `^4.6.6` clearing high advisory GHSA-mrhx-c7xc-m3w5; CI runs `bun audit --prod` (clean); remaining moderate esbuild advisory is dev-only (drizzle-kit/vite dev servers) and reported informationally.
+- [x] Guest signups bounded by `/api/auth` IP rate limit + 30-day purge; app-level quotas in place.
 
-- [ ] `BLOCKER` No rate limiting anywhere. Protect at minimum
-      `/api/auth/*` (signup, guest signup, sign-in — credential stuffing and
-      account-farm abuse) and chat/message mutations. Prefer proxy/WAF limits
-      plus app-level limits keyed by IP + session.
-- [ ] `BLOCKER` Resolve the `secure:false` cookie and the `signInAs` backdoor
-      (Phase 2) before public traffic.
-- [ ] Guest signup is unauthenticated and auto-provisions an account
-      (`auth-client.ts:18`). Add CAPTCHA and/or per-IP quotas; the 30-day purge
-      bounds lifetime but not instantaneous volume.
-- [ ] Palette share codes and room codes are short and human-typeable
-      (`palette` router `share`/`get`, public `get`). Add length/entropy
-      requirements and rate limiting to prevent enumeration; confirm a private
-      palette is never retrievable (covered by
-      `backend/scripts/verify-palettes-guests.ts` — keep it in CI).
-- [ ] Review tRPC input validation: `PLAN.md §9` requires zod validation on
-      **every** input *including subscription events*. Audit the routers for
-      gaps.
-- [ ] Confirm authorization on every mutation (ownership checks on palettes,
-      room membership gates on chat, host-only controls).
-- [ ] Add CSRF consideration for cookie-authenticated mutations
-      (`sameSite:'lax'` mitigates but does not eliminate); verify state-changing
-      endpoints reject cross-site requests.
-- [ ] Verify passwords are hashed by BetterAuth (`OK`) and that no secret or
-      session token is ever logged.
-- [ ] Run a dependency audit and set up automated vulnerability alerts.
-- [ ] Schedule an external review or pentest before scaling usage, focusing on
-      the auth, room-join, and palette-share surfaces.
-- [ ] Set up automated backups of `.env`-equivalent config in the secret store
-      (or document recovery if the store is lost).
-
+Remaining (manual / launch decision):
+- [ ] Add CAPTCHA / WAF challenge on guest signup if abuse is observed.
+- [ ] Schedule external review/pentest (auth, room-join, palette-share).
+- [ ] Set up automated backup of secret-store config / document recovery.
 ---
 
 ## 13. Phase 10 — Data lifecycle & privacy
 
-- [ ] Guest data: confirm the 30-day TTL is documented in user-facing copy, and
-      that purge removes *all* related rows — prefs, palettes, sessions,
-      accounts, friendships, memberships, focus sessions, and messages the guest
-      posted in other people's rooms (`guests.ts` `purgeExpiredGuests`).
-- [ ] Verify the purge removes **messages in other users' rooms** too (the FK
-      only nulls the author; the code deletes them explicitly).
-- [ ] Define retention for chat messages, focus sessions, and logs.
-- [ ] Write a privacy policy covering: email/password accounts, display names,
-      focus stats, chat content, session cookies, and the guest purge.
-- [ ] Provide account deletion + data export paths (none exist today) — at
-      minimum a documented manual process.
-- [ ] Confirm no PII lands in logs, analytics, or error reports.
-
+- [x] Guest purge deletes all related rows: authored messages (including in other users' rooms), hosted rooms, prefs, palettes, user row (cascades sessions, OAuth accounts, friendships, room memberships, focus sessions). Verified in `backend/scripts/verify-palettes-guests.ts` (now also checks a guest message in another user's room is deleted while that room survives).
+- [x] Guest 30-day TTL documented in `PRIVACY.md`; expired guest sessions rejected immediately.
+- [x] Retention defined for guest data, account data, chat messages, focus sessions, logs (`PRIVACY.md`).
+- [x] Privacy policy draft written: `PRIVACY.md` (data collected, use, guest expiry, retention, deletion/export, logging).
+- [x] Manual account deletion path: `backend/scripts/delete-account.ts` (`--email/--id`, dry run, `--confirm` removes messages, hosted rooms, prefs, palettes, user cascade). Data export remains a manual operator procedure (`PRIVACY.md`).
+- [x] No PII/secrets in logs or error reports (redaction + tests in `backend/test/observability.test.ts`).
+- [ ] Legal review of `PRIVACY.md` + add operator contact before launch.
 ---
 
 ## 14. Phase 11 — Launch, rollback & post-launch
@@ -423,12 +341,12 @@ Findings grounded in the current code:
 
 | Item | Value |
 | --- | --- |
-| Baseline commit (Phase 0) | _TBD_ |
-| Production origin | _TBD_ |
-| Postgres instance | _TBD_ |
+| Baseline commit (Phase 0) | `840166b` |
+| Hardening release head | `release/0.1.0` (see `git log`) |
+| Production origin | _TBD (deployment)_ |
+| Postgres instance | _TBD (deployment)_ |
 | Deployed SHA / date (Phase 7) | _TBD_ |
-| Backup retention / RPO / RTO | _TBD_ |
-
+| Backup retention / RPO / RTO | _TBD (set with Postgres provider)_ |
 ---
 
 ## 15. Risk register
@@ -476,11 +394,13 @@ Sourced from `.env.example` and `backend/src/env.ts`.
 bun install --frozen-lockfile
 (cd backend  && npx tsc --noEmit)
 (cd frontend && npx tsc --noEmit)
-bun run test                                            # 40 backend + 5 frontend
+bun run typecheck                                       # tsc --noEmit backend + frontend
+bun run test                                            # 43 backend + 5 frontend
 bun run e2e                                             # two-client join → synced focus
 bun run verify:tweaks                                   # prefs, zen, profiles, friends
 bun run verify:palettes                                 # palette share/import, guest expiry
 bun run build                                           # backend dist + frontend dist
+bun audit --prod                                        # expect: no vulnerabilities
 
 # Repo hygiene guards
 find backend/src backend/test -name '*.js' -not -path '*/node_modules/*'   # expect: no hits
@@ -509,3 +429,16 @@ grep -rn "localhost" frontend/dist/assets               # expect no hits
 - [ ] Error reporting and log vendor.
 - [ ] Whether to resolve the three `PLAN.md §Open Questions` before launch
       (ambient sound files, friend-request flow, per-room stats scope).
+
+---
+
+## Appendix D — Decisions taken during hardening (code)
+
+- Single-instance launch: room clocks live in-process (`backend/src/trpc/hub.ts`); horizontal scaling needs a shared pub/sub adapter first.
+- Static SPA served by the reverse proxy from the same public origin; baked at build time, no runtime origin config.
+- Container artifact is self-contained JavaScript (no runtime `node_modules`); migrations are copied to `/app/drizzle` and run on boot under a Postgres advisory lock.
+- Boot-time migrations kept (advisory-locked, idempotent); set `DB_MIGRATE_ON_BOOT=false` if a one-shot migration job is preferred later.
+- Error reporting is a pluggable `ErrorReporter`; default is structured logs, Sentry can be wired via `setErrorReporter`.
+- Email verification remains off for non-guest signups until delivery (SMTP) and the product decision are confirmed.
+- Zod upgraded to v4 (`^4.6.6`) to clear a high-severity memory-exhaustion advisory; tRPC/zod schemas verified by unit tests, e2e and verification scripts.
+- Remaining audit finding is dev-only esbuild (`drizzle-kit`/`vite` dev servers); not shipped in the production bundle.
