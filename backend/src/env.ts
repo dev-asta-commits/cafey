@@ -36,6 +36,14 @@ function int(name: string, fallback: number): number {
   return v ? Number.parseInt(v, 10) : fallback;
 }
 
+// NOTE: read NODE_ENV through a dynamic key on purpose. `bun build` folds
+// literal `process.env.NODE_ENV` at bundle time (to "development"), which
+// would make a production bundle believe it is running in development and
+// silently bypass the production config guard and Secure cookie policy.
+function nodeEnv(): string {
+  return process.env[String.fromCharCode(78, 79, 68, 69, 95, 69, 78, 86)] || 'development';
+}
+
 function bool(name: string, fallback: boolean): boolean {
   const v = process.env[name];
   if (v === undefined || v === '') return fallback;
@@ -46,7 +54,7 @@ function bool(name: string, fallback: boolean): boolean {
 export const DEV_AUTH_SECRET = 'dev-secret-change-me-please-0123456789abcdef';
 
 export const env = {
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv: nodeEnv(),
   get isProduction() {
     return this.nodeEnv === 'production';
   },
