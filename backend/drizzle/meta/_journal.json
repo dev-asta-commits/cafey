@@ -22,6 +22,13 @@
       "when": 1797990000000,
       "tag": "0002_palette_and_zen",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798189376985,
+      "tag": "0003_groovy_power_pack",
+      "breakpoints": true
     }
   ]
 }

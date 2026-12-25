@@ -1,0 +1,1 @@
+ALTER TABLE "user_pref" ALTER COLUMN "zen" SET DEFAULT false;
