@@ -1,0 +1,40 @@
+{
+  "name": "@syncfocus/backend",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./router": "./src/trpc/router.ts"
+  },
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "build": "bun build src/index.ts --target=bun --outdir=dist",
+    "test": "bun test",
+    "e2e": "bun scripts/e2e.ts",
+    "verify:tweaks": "bun scripts/verify-tweaks.ts",
+    "verify:palettes": "bun scripts/verify-palettes-guests.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.2.17",
+    "@syncfocus/shared": "workspace:*",
+    "@trpc/server": "^11.0.0-rc.700",
+    "better-auth": "^1.1.16",
+    "drizzle-orm": "^0.38.3",
+    "nodemailer": "^11.1.0",
+    "pg": "^8.13.1",
+    "ws": "^8.18.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@trpc/client": "^11.0.0-rc.700",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.11.10",
+    "@types/ws": "^8.5.13",
+    "bun-types": "latest",
+    "drizzle-kit": "^0.30.1"
+  }
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.data/
+*.log
+.env
+.DS_Store
+frontend/dist/
+
+# Never commit emitted JS beside TS sources (R14: shadow copies shadow the .ts)
+backend/src/**/*.js
+backend/test/**/*.js
+backend/drizzle.config.js
