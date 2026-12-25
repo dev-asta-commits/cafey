@@ -14,7 +14,7 @@ import { createTRPCClient, httpBatchLink } from '@trpc/client';
 import { eq } from 'drizzle-orm';
 import type { AppRouter } from '../src/trpc/router';
 import { getDb } from '../src/db';
-import { palette, user, userPref } from '../src/db/schema';
+import { message, palette, room, user, userPref } from '../src/db/schema';
 import { GUEST_TTL_DAYS, isGuestEmail, purgeExpiredGuests } from '../src/guests';
 import type { CustomTheme } from '@syncfocus/shared';
 
@@ -210,6 +210,15 @@ async function main() {
   // treats `_` as any single character, so `guests+…@…` matches the LIKE too.
   const nearGuest = await signUp('Near Miss', `guests+${Math.random().toString(36).slice(2, 8)}@syncfocus.local`);
 
+  // Guest posts a message in Alice's (non-guest) room before expiring; the purge
+  // must delete that message too while leaving Alice's room intact.
+  const aliceRoom = await a.room.create.mutate({ name: 'Alice room' });
+  const guestClient = makeClient(guestOld.cookie);
+  await guestClient.room.join.mutate({ code: aliceRoom.code });
+  await guestClient.room.send.mutate({ roomId: aliceRoom.roomId, body: 'hello from an expiring guest' });
+  const guestMsgBefore = await db.select().from(message).where(eq(message.userId, guestOld.id));
+  check('guest message stored in another user\'s room', guestMsgBefore.length === 1);
+
   await backdate(guestOld.id, GUEST_TTL_DAYS + 10);
   await backdate(guestFresh.id, GUEST_TTL_DAYS - 20);
   await backdate(nearGuest.id, GUEST_TTL_DAYS + 10);
@@ -243,9 +252,13 @@ async function main() {
   const goneUser = await db.select().from(user).where(eq(user.id, guestOld.id));
   const gonePref = await db.select().from(userPref).where(eq(userPref.userId, guestOld.id));
   const gonePalette = await db.select().from(palette).where(eq(palette.userId, guestOld.id));
+  const goneMsg = await db.select().from(message).where(eq(message.userId, guestOld.id));
+  const aliceRoomRow = await db.select().from(room).where(eq(room.id, aliceRoom.roomId));
   check('guest user row deleted', goneUser.length === 0);
   check('guest preferences deleted', gonePref.length === 0);
   check('guest palettes deleted', gonePalette.length === 0);
+  check('guest message in another user\'s room deleted', goneMsg.length === 0);
+  check('other user\'s room survives guest purge', aliceRoomRow.length === 1);
 
   const keptUser = await db.select().from(user).where(eq(user.id, guestFresh.id));
   check('fresh guest user row kept', keptUser.length === 1);
