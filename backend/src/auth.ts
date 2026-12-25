@@ -2,6 +2,7 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import nodemailer from 'nodemailer';
 import { env } from './env';
+import { sessionCookieAttributes } from './cookie-policy';
 import { getDb, schema, type DB } from './db';
 import { isGuestEmail } from './guests';
 
@@ -143,7 +144,8 @@ function buildAuth(db: DB) {
       updateAge: 60 * 60 * 24,
     },
     advanced: {
-      defaultCookieAttributes: { sameSite: 'lax', secure: false },
+      // secure=true in production so the session cookie is HTTPS-only.
+      defaultCookieAttributes: sessionCookieAttributes(env.isProduction),
     },
   });
 }

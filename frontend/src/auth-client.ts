@@ -29,12 +29,3 @@ export async function continueAsGuest(name: string) {
   return signIn.email({ email, password });
 }
 
-/** Dev convenience: sign into a named throwaway account (deterministic slug). */
-export async function signInAs(name: string) {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]/g, '') || 'user';
-  const email = `guest_${slug}@syncfocus.local`;
-  const res = await signIn.email({ email, password: `guest-${slug}-0000` });
-  if (res.error) {
-    await signUp.email({ email, password: `guest-${slug}-0000`, name });
-  }
-}

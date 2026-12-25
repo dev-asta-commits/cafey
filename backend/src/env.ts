@@ -1,13 +1,21 @@
 /** Centralised environment access. Loads .env from the repo root if present. */
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const rootEnv = resolve(import.meta.dir, '../../.env');
-if (existsSync(rootEnv)) {
-  // Bun auto-loads .env, but only from cwd — load the root one explicitly.
+function loadRootEnv() {
+  const candidates = [
+    process.env.ENV_FILE ? resolve(process.env.ENV_FILE) : null,
+    // Source layout: backend/src/../.. = repo root. Bundled layout: dist/../../ = parent.
+    resolve(import.meta.dir, '../../.env'),
+    resolve(process.cwd(), '.env'),
+    resolve(process.cwd(), '../.env'),
+  ].filter((p): p is string => Boolean(p));
+
+  const file = candidates.find((p) => existsSync(p));
+  if (!file) return;
   try {
-    const text = await Bun.file(rootEnv).text();
+    const text = readFileSync(file, 'utf8');
     for (const line of text.split('\n')) {
       const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
       if (!m) continue;
@@ -21,24 +29,50 @@ if (existsSync(rootEnv)) {
   }
 }
 
+loadRootEnv();
+
 function int(name: string, fallback: number): number {
   const v = process.env[name];
   return v ? Number.parseInt(v, 10) : fallback;
 }
 
+function bool(name: string, fallback: boolean): boolean {
+  const v = process.env[name];
+  if (v === undefined || v === '') return fallback;
+  return !['0', 'false', 'off', 'no'].includes(v.toLowerCase());
+}
+
+/** Dev-only fallback secret. Rejected by the production guard. */
+export const DEV_AUTH_SECRET = 'dev-secret-change-me-please-0123456789abcdef';
+
 export const env = {
+  nodeEnv: process.env.NODE_ENV || 'development',
+  get isProduction() {
+    return this.nodeEnv === 'production';
+  },
   apiPort: int('API_PORT', 3000),
   wsPort: int('WS_PORT', 3001),
   webPort: int('WEB_PORT', 5173),
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
-  betterAuthSecret:
-    process.env.BETTER_AUTH_SECRET || 'dev-secret-change-me-please-0123456789abcdef',
+  betterAuthSecret: process.env.BETTER_AUTH_SECRET || DEV_AUTH_SECRET,
   betterAuthUrl: process.env.BETTER_AUTH_URL || 'http://localhost:3000',
   /** Empty → embedded PGlite. Otherwise a Postgres connection string. */
   databaseUrl: process.env.DATABASE_URL || '',
   get useEmbeddedDb() {
     return this.databaseUrl === '';
   },
+  /** Size of the pg Pool in Postgres mode. */
+  dbPoolMax: int('DB_POOL_MAX', 10),
+  /** Apply SQL migrations at boot (advisory-locked in Postgres mode). */
+  migrateOnBoot: bool('DB_MIGRATE_ON_BOOT', true),
+  /** Run the hourly guest reaper in this process. */
+  guestReaper: bool('GUEST_REAPER', true),
+
+  // ── Rate limits (per key per minute; 0 disables the limit) ──
+  rateLimitAuthPerMin: int('RATE_LIMIT_AUTH_PER_MIN', 30),
+  rateLimitChatPerMin: int('RATE_LIMIT_CHAT_PER_MIN', 60),
+  rateLimitLookupPerMin: int('RATE_LIMIT_LOOKUP_PER_MIN', 60),
+  rateLimitWritePerMin: int('RATE_LIMIT_WRITE_PER_MIN', 120),
 
   // ── OAuth providers (optional; a provider is enabled when both values are set) ──
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',

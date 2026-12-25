@@ -5,6 +5,7 @@ import { appRouter } from './trpc/router';
 import { getDb, type DB } from './db';
 import { getAuth, type Auth } from './auth';
 import { env } from './env';
+import { assertProductionConfig } from './env-guard';
 import { isExpiredGuest, startGuestReaper } from './guests';
 import type { Context, SessionUser } from './trpc/init';
 
@@ -40,6 +41,7 @@ async function buildContext(db: DB, auth: Auth, headers: Headers): Promise<Conte
 }
 
 async function main() {
+  assertProductionConfig();
   const db = await getDb();
   const auth = await getAuth();
   console.log('[boot] db + auth ready');
