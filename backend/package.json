@@ -12,6 +12,7 @@
     "start": "bun src/index.ts",
     "build": "bun build src/index.ts --target=bun --outdir=dist",
     "test": "bun test",
+    "typecheck": "tsc --noEmit",
     "e2e": "bun scripts/e2e.ts",
     "verify:tweaks": "bun scripts/verify-tweaks.ts",
     "verify:palettes": "bun scripts/verify-palettes-guests.ts",
