@@ -5,6 +5,7 @@ import { env } from './env';
 import { sessionCookieAttributes } from './cookie-policy';
 import { getDb, schema, type DB } from './db';
 import { isGuestEmail } from './guests';
+import { metrics } from './metrics';
 
 function createMailer() {
   if (!env.smtpHost) return null;
@@ -135,6 +136,9 @@ function buildAuth(db: DB) {
             if (isGuestEmail(user.email)) {
               return { data: { ...user, emailVerified: true } };
             }
+          },
+          after: async (user) => {
+            metrics.signupsTotal.inc({ kind: isGuestEmail(user.email) ? 'guest' : 'regular' });
           },
         },
       },

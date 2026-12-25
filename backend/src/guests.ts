@@ -1,6 +1,9 @@
 import { inArray, lt, like, and, eq } from 'drizzle-orm';
 import { message, palette, room, userPref, user } from './db/schema';
-import type { DB } from './db';
+import { REAPER_LOCK_ID, tryWithAdvisoryLock, type DB } from './db';
+import { logger } from './log';
+import { metrics } from './metrics';
+import { reportError } from './error-report';
 
 /**
  * Guest accounts are the throwaway accounts `continueAsGuest()` provisions:
@@ -104,6 +107,9 @@ export async function purgeExpiredGuests(
  * Runs the purge now, then on a fixed interval. Returns a stop function.
  * Failures are logged, never thrown — a cleanup hiccup must not take the
  * server down.
+ *
+ * In Postgres mode a session advisory lock makes the sweep single-writer, so
+ * N replicas don't purge in parallel (the purge itself is idempotent).
  */
 export function startGuestReaper(
   db: DB,
@@ -115,15 +121,21 @@ export function startGuestReaper(
     if (running) return;
     running = true;
     try {
-      const res = await purgeExpiredGuests(db);
-      if (res.deleted.length > 0) {
-        console.log(
-          `[guests] purged ${res.deleted.length} expired guest(s) ` +
-            `(+${res.rooms} room(s), +${res.messages} message(s))`,
-        );
-      }
+      await tryWithAdvisoryLock(REAPER_LOCK_ID, async () => {
+        const res = await purgeExpiredGuests(db);
+        if (res.deleted.length > 0) {
+          metrics.guestPurgesTotal.inc({ kind: 'guests' }, res.deleted.length);
+          metrics.guestPurgesTotal.inc({ kind: 'rooms' }, res.rooms);
+          metrics.guestPurgesTotal.inc({ kind: 'messages' }, res.messages);
+          logger.info('guest purge', {
+            guests: res.deleted.length,
+            rooms: res.rooms,
+            messages: res.messages,
+          });
+        }
+      });
     } catch (err) {
-      console.error('[guests] purge failed:', err);
+      reportError(err, { job: 'guest-reaper' });
     } finally {
       running = false;
     }

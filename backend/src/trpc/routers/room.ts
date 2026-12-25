@@ -6,6 +6,7 @@ import { hub, type HubEvent } from '../hub';
 import { nextPhase, toClock } from '../../timer';
 import type { ChatEvent, Phase, PresenceMember, RoomClock } from '@syncfocus/shared';
 import type { DB } from '../../db';
+import { metrics } from '../../metrics';
 
 function makeCode(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -54,6 +55,7 @@ async function systemMessage(db: DB, roomId: string, body: string) {
     createdAt: row!.createdAt.getTime(),
   };
   hub.publish(roomId, { type: 'message', message: event });
+  metrics.messagesSentTotal.inc({ kind: 'system' });
 }
 
 async function broadcastPresence(db: DB, roomId: string) {
@@ -139,6 +141,7 @@ export const roomRouter = router({
         .onConflictDoNothing();
 
       await systemMessage(ctx.db, row!.id, `${ctx.user.name} created "${input.name}"`);
+      metrics.roomsCreatedTotal.inc();
       return { roomId: row!.id, code: row!.code, name: row!.name };
     }),
 
@@ -171,6 +174,7 @@ export const roomRouter = router({
         .onConflictDoNothing();
       await systemMessage(ctx.db, row.id, `${ctx.user.name} joined the room`);
       await broadcastPresence(ctx.db, row.id);
+      metrics.roomJoinsTotal.inc();
       return { roomId: row.id, code: row.code, name: row.name };
     }),
 
@@ -214,6 +218,7 @@ export const roomRouter = router({
         `${ctx.user.name} started a ${Math.round(input.durationSec / 60)}m ${input.phase} phase`,
       );
       await broadcastState(ctx.db, input.roomId);
+      metrics.timerTransitionsTotal.inc({ phase: input.phase, action: 'start' });
       return toClock(row!);
     }),
 
@@ -241,6 +246,7 @@ export const roomRouter = router({
         .returning();
       await systemMessage(ctx.db, input.roomId, `${ctx.user.name} moved to ${phase}`);
       await broadcastState(ctx.db, input.roomId);
+      metrics.timerTransitionsTotal.inc({ phase, action: 'advance' });
       return toClock(row!);
     }),
 
@@ -317,6 +323,7 @@ export const roomRouter = router({
           createdAt: row!.createdAt.getTime(),
         },
       });
+      metrics.messagesSentTotal.inc({ kind: 'chat' });
       return { id: row!.id };
     }),
 
@@ -340,6 +347,7 @@ export const roomRouter = router({
           createdAt: row!.createdAt.getTime(),
         },
       });
+      metrics.messagesSentTotal.inc({ kind: 'reaction' });
       return { id: row!.id };
     }),
 

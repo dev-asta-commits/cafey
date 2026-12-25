@@ -67,6 +67,8 @@ export const env = {
   migrateOnBoot: bool('DB_MIGRATE_ON_BOOT', true),
   /** Run the hourly guest reaper in this process. */
   guestReaper: bool('GUEST_REAPER', true),
+  /** Trust X-Forwarded-For / X-Real-IP from the reverse proxy (default on). */
+  trustProxy: bool('TRUST_PROXY', true),
 
   // ── Rate limits (per key per minute; 0 disables the limit) ──
   rateLimitAuthPerMin: int('RATE_LIMIT_AUTH_PER_MIN', 30),
