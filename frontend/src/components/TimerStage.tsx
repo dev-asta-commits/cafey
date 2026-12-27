@@ -161,35 +161,41 @@ function GroupBody({
 
       {clock && <RoundPips round={clock.round} total={clock.totalRounds} />}
 
-      <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-        {idle ? (
-          <>
-            <button
-              onClick={() => room.start('focus')}
-              className="rounded-xl bg-coral px-4 py-2 text-sm font-bold text-on-accent transition hover:brightness-110"
-            >
-              Start focus · {meta.focusMin}m
-            </button>
-            <button onClick={() => room.start('short')} className="btn-ghost !py-2 text-sm">
-              Short break
-            </button>
-          </>
-        ) : (
-          <>
-            <button onClick={() => room.start('focus')} className="btn-ghost !py-2 text-sm" title="Restart the focus phase">
-              Restart
-            </button>
-            <button
-              onClick={room.skip}
-              className="rounded-xl bg-cobalt px-4 py-2 text-sm font-bold text-on-cobalt transition hover:brightness-110"
-            >
-              Next phase
-            </button>
-          </>
-        )}
-      </div>
+      <div className="mt-3 flex w-full max-w-[19rem] flex-col gap-3 lg:max-w-[22rem]">
+        <div className="grid w-full grid-cols-2 gap-2">
+          {idle ? (
+            <>
+              <button
+                onClick={() => room.start('focus')}
+                className="w-full whitespace-nowrap rounded-xl bg-coral px-2 py-2 text-xs font-bold text-on-accent transition hover:brightness-110 sm:px-3 sm:text-sm"
+              >
+                Start focus · {meta.focusMin}m
+              </button>
+              <button onClick={() => room.start('short')} className="btn-ghost w-full whitespace-nowrap !py-2 text-xs sm:text-sm">
+                Short break
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => room.start('focus')}
+                className="btn-ghost w-full whitespace-nowrap !py-2 text-xs sm:text-sm"
+                title="Restart the focus phase"
+              >
+                Restart
+              </button>
+              <button
+                onClick={room.skip}
+                className="w-full whitespace-nowrap rounded-xl bg-cobalt px-2 py-2 text-xs font-bold text-on-cobalt transition hover:brightness-110 sm:px-3 sm:text-sm"
+              >
+                Next phase
+              </button>
+            </>
+          )}
+        </div>
 
-      <TaskField task={task} onTask={onTask} hint="Shared focus intention (optional)" />
+        <TaskField task={task} onTask={onTask} hint="Shared focus intention (optional)" className="w-full" />
+      </div>
 
       <PresenceStrip members={room.members} />
     </div>

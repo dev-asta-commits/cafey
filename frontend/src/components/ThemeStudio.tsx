@@ -7,6 +7,7 @@ import {
   BACKGROUNDS,
   MAX_UPLOAD_BYTES,
 } from '../lib/backgrounds';
+import { ColorPicker } from './ColorPicker';
 import {
   BookmarkIcon,
   CheckIcon,
@@ -250,24 +251,13 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
 
             <div className="space-y-2.5">
               {CUSTOM_FIELDS.map((f) => (
-                <label key={f.key} className="flex items-center gap-3 rounded-xl border border-sand/10 bg-slatebg/40 p-2.5">
-                  <input
-                    type="color"
-                    value={draft[f.key]}
-                    onChange={(e) => applyDraft({ ...draft, [f.key]: e.target.value })}
-                    className="h-9 w-9 shrink-0 cursor-pointer rounded-lg border border-sand/20 bg-transparent p-0"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold">{f.label}</span>
-                    <span className="block text-[0.6875rem] text-sand/40">{f.hint}</span>
-                  </span>
-                  <input
-                    value={draft[f.key]}
-                    onChange={(e) => applyDraft({ ...draft, [f.key]: e.target.value })}
-                    spellCheck={false}
-                    className="w-24 rounded-lg border border-sand/12 bg-slatebg/60 px-2 py-1 font-mono text-xs uppercase outline-none focus:border-coral/50"
-                  />
-                </label>
+                <ColorPicker
+                  key={f.key}
+                  label={f.label}
+                  hint={f.hint}
+                  value={draft[f.key]}
+                  onChange={(hex) => applyDraft({ ...draft, [f.key]: hex })}
+                />
               ))}
             </div>
 
