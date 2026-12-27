@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { avatarColor, initials } from '../lib/format';
 
 /**
@@ -28,21 +28,20 @@ export function Avatar({
         height={size}
         draggable={false}
         onError={() => setBrokenSrc(image ?? null)}
-        className={`shrink-0 object-cover ${className}`}
-        style={{ width: size, height: size }}
+        className={`avatar shrink-0 object-cover ${className}`}
+        style={{ '--avatar-size': `${size}px` } as CSSProperties}
       />
     );
   }
 
   return (
     <span
-      className={`grid shrink-0 place-items-center font-bold text-slatebg ${className}`}
+      className={`avatar grid shrink-0 place-items-center font-bold text-slatebg ${className}`}
       style={{
-        width: size,
-        height: size,
+        '--avatar-size': `${size}px`,
         background: avatarColor(name),
-        fontSize: Math.max(10, Math.round(size * 0.36)),
-      }}
+        fontSize: `max(10px, calc(var(--avatar-size) * 0.36))`,
+      } as CSSProperties}
     >
       {initials(name)}
     </span>

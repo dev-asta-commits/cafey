@@ -19,11 +19,11 @@ export function SocialAside({
   const [tab, setTab] = useState<'friends' | 'chat'>('friends');
 
   return (
-    <aside className="glass flex h-full min-h-[420px] flex-col rounded-3xl p-5 shadow-xl">
-      <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-slatebg/60 p-1">
+    <aside className="glass flex min-h-0 flex-1 flex-col rounded-2xl p-3 shadow-lg">
+      <div className="mb-2 grid grid-cols-2 gap-1 rounded-xl bg-slatebg/60 p-0.5">
         <button
           onClick={() => setTab('friends')}
-          className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+          className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
             tab === 'friends' ? 'bg-slatelight text-sand' : 'text-sand/50 hover:text-sand/80'
           }`}
         >
@@ -31,7 +31,7 @@ export function SocialAside({
         </button>
         <button
           onClick={() => setTab('chat')}
-          className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+          className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
             tab === 'chat' ? 'bg-slatelight text-sand' : 'text-sand/50 hover:text-sand/80'
           }`}
         >

@@ -84,16 +84,16 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
 
   if (profile.isLoading) {
     return (
-      <div className="mx-auto w-full max-w-4xl">
-        <div className="glass grid h-64 place-items-center rounded-3xl text-sm text-sand/40">Loading profile…</div>
+      <div className="mx-auto w-full max-w-4xl lg:max-w-5xl xl:max-w-6xl">
+        <div className="glass grid h-48 place-items-center rounded-2xl text-xs text-sand/40 lg:h-56">Loading profile…</div>
       </div>
     );
   }
 
   if (profile.error || !data) {
     return (
-      <div className="mx-auto w-full max-w-4xl">
-        <div className="glass grid h-64 place-items-center rounded-3xl text-sm text-sand/50">
+      <div className="mx-auto w-full max-w-4xl lg:max-w-5xl xl:max-w-6xl">
+        <div className="glass grid h-48 place-items-center rounded-2xl text-xs text-sand/50 lg:h-56">
           {profile.error?.message ?? 'Profile unavailable'}
         </div>
       </div>
@@ -108,26 +108,20 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
   const avg = Math.round(data.daily.reduce((sum, d) => sum + d.minutes, 0) / 30);
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-4xl flex-col gap-2.5 overflow-hidden lg:max-w-5xl lg:gap-3 xl:max-w-6xl">
       {onBack && (
-        <button onClick={onBack} className="btn-ghost !px-3 !py-1.5 text-sm">
-          <ArrowLeftIcon size={16} />
+        <button onClick={onBack} className="btn-ghost w-fit !px-2.5 !py-1 text-xs">
+          <ArrowLeftIcon size={14} />
           Back
         </button>
       )}
 
       {/* ── Identity ─────────────────────────────────────────────── */}
-      <header className="glass overflow-hidden rounded-3xl shadow-xl">
-        <div
-          className="h-24"
-          style={{
-            background:
-              'linear-gradient(120deg, color-mix(in oklab, var(--color-coral) 55%, transparent), color-mix(in oklab, var(--color-cobalt) 55%, transparent))',
-          }}
-        />
-        <div className="flex flex-wrap items-end gap-4 px-5 pb-5">
-          <div className="relative -mt-10 shrink-0">
-            <Avatar name={data.name} image={data.image} size={80} className="rounded-2xl ring-4 ring-slatedark" />
+      <header className="glass shrink-0 overflow-hidden rounded-2xl shadow-xl">
+        <div className="h-8 bg-coral/25" />
+        <div className="flex flex-wrap items-end gap-3 px-3 pb-3">
+          <div className="relative -mt-5 shrink-0">
+            <Avatar name={data.name} image={data.image} size={52} className="rounded-2xl ring-2 ring-slatedark" />
             {data.isMe && (
               <>
                 <button
@@ -136,9 +130,9 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
                   disabled={updateProfile.isPending}
                   title="Change avatar"
                   aria-label="Change avatar"
-                  className="absolute -bottom-2 -right-2 grid h-8 w-8 place-items-center rounded-full bg-coral text-white ring-2 ring-slatedark transition hover:brightness-110 disabled:opacity-50"
+                  className="absolute -bottom-1.5 -right-1.5 grid h-6 w-6 place-items-center rounded-full bg-coral text-on-accent ring-2 ring-slatedark transition hover:brightness-110 disabled:opacity-50"
                 >
-                  <ImageIcon size={14} />
+                  <ImageIcon size={12} />
                 </button>
                 <input
                   ref={fileInput}
@@ -156,7 +150,7 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-xl font-extrabold tracking-tight">{data.name}</h1>
+              <h1 className="truncate text-lg font-extrabold tracking-tight">{data.name}</h1>
               {data.isMe && (
                 <span className="chip border-coral/40 text-coral">You</span>
               )}
@@ -166,7 +160,7 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
                 </span>
               )}
             </div>
-            <p className="mt-1 flex items-center gap-2 text-xs text-sand/45">
+            <p className="mt-0.5 flex items-center gap-2 text-[0.6875rem] text-sand/45">
               <span>Member since {joined}</span>
               {data.isMe && data.image && (
                 <button
@@ -183,7 +177,7 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
 
           {!data.isMe && !data.isFriend && (
             <button
-              className="btn-primary w-auto"
+              className="btn-primary w-auto !py-1.5 text-xs"
               disabled={request.isPending}
               onClick={() => request.mutate({ friendId: data.userId, accept: true })}
             >
@@ -195,15 +189,15 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
       </header>
 
       {/* ── Headline numbers ─────────────────────────────────────── */}
-      <div className="glass rounded-3xl p-5 shadow-xl">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-bold tracking-tight">Focus statistics</h2>
-          <div className="flex items-center gap-1 rounded-xl bg-slatebg/60 p-1">
+      <div className="glass shrink-0 rounded-2xl p-3 shadow-xl">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-bold tracking-tight">Focus statistics</h2>
+          <div className="flex items-center gap-0.5 rounded-xl bg-slatebg/60 p-0.5">
             {RANGES.map((r) => (
               <button
                 key={r.v}
                 onClick={() => setRange(r.v)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-lg px-2.5 py-1 text-[0.6875rem] font-semibold transition ${
                   range === r.v ? 'bg-slatelight text-sand' : 'text-sand/50 hover:text-sand/80'
                 }`}
               >
@@ -213,17 +207,18 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
           </div>
         </div>
 
-        <div className="grid items-center gap-6 sm:grid-cols-[auto_minmax(0,1fr)]">
+        <div className="grid items-center gap-3 sm:grid-cols-[auto_minmax(0,1fr)]">
           <div className="mx-auto">
             <Ring
               value={data.summary.todayMinutes}
               max={Math.max(120, data.summary.todayMinutes)}
               label={`${data.summary.todayMinutes}m`}
               sub="today"
+              size={76}
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-3 gap-2">
             <Tile
               icon={<ChartIcon size={14} />}
               label="Focused"
@@ -243,32 +238,32 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
       </div>
 
       {/* ── Charts ───────────────────────────────────────────────── */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid shrink-0 gap-2.5 lg:grid-cols-2">
         <div className="lg:col-span-2">
           <ChartCard title="Daily focus" hint="Minutes completed each of the last 30 days">
-            <BarChart data={data.daily} tone="coral" />
+            <BarChart data={data.daily} tone="coral" height={90} />
           </ChartCard>
         </div>
 
         <ChartCard title="Weekly trend" hint="Total minutes per week, last 12 weeks">
-          <AreaChart data={data.weekly} tone="cobalt" />
+          <AreaChart data={data.weekly} tone="cobalt" height={90} />
         </ChartCard>
 
         <ChartCard title="When they focus" hint="Minutes by hour of day (UTC)">
-          <HourHistogram data={data.hourly} />
+          <HourHistogram data={data.hourly} height={80} />
         </ChartCard>
       </div>
 
       {data.bestDay && (
-        <p className="text-center text-xs text-sand/40">
+        <p className="shrink-0 text-center text-[0.625rem] text-sand/40">
           Personal best in the last month: {formatMinutes(data.bestDay.minutes)} on {data.bestDay.date}
         </p>
       )}
 
       {!data.isMe && onLeaderboard && (
-        <div className="flex justify-center">
-          <button className="btn-ghost text-sm" onClick={onLeaderboard}>
-            <TrophyIcon size={16} />
+        <div className="flex shrink-0 justify-center">
+          <button className="btn-ghost !py-1 text-xs" onClick={onLeaderboard}>
+            <TrophyIcon size={14} />
             See them on the leaderboard
           </button>
         </div>
@@ -306,12 +301,12 @@ function Tile({
   value: string;
 }) {
   return (
-    <div className="rounded-2xl border border-sand/10 bg-slatebg/40 px-3 py-2.5">
-      <div className="flex items-center gap-1.5 text-sand/45">
+    <div className="rounded-xl border border-sand/10 bg-slatebg/40 px-2.5 py-1.5">
+      <div className="flex items-center gap-1 text-sand/45">
         {icon}
-        <span className="text-[10px] font-bold uppercase tracking-wide">{label}</span>
+        <span className="text-[0.5625rem] font-bold uppercase tracking-wide">{label}</span>
       </div>
-      <p className="mt-1 text-lg font-extrabold tabular-nums">{value}</p>
+      <p className="mt-0.5 text-sm font-extrabold tabular-nums">{value}</p>
     </div>
   );
 }

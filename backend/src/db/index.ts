@@ -1,22 +1,17 @@
-import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
-import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
-import { sql } from 'drizzle-orm';
-import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { existsSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import * as schema from './schema';
+import type { DB, Schema } from './types';
+import { createPostgresDb, pingDb, tryWithAdvisoryPool } from './postgres';
 import { env } from '../env';
 import { logger } from '../log';
 
-export type DB = PgDatabase<PgQueryResultHKT, typeof schema>;
-export type Schema = typeof schema;
-
-export { schema };
+export type { DB, Schema };
+export { schema, pingDb };
 
 /** Arbitrary but fixed Postgres advisory-lock ids (shared across processes). */
 export const MIGRATION_LOCK_ID = 7_726_241_350;
-export const REAPER_LOCK_ID = 7_726_241_351;
 
 let instance: DB | null = null;
 let pool: Pool | null = null;
@@ -96,31 +91,27 @@ export async function getDb(): Promise<DB> {
   let close: () => Promise<void>;
 
   if (env.useEmbeddedDb) {
-    const { PGlite } = await import('@electric-sql/pglite');
+    const [{ PGlite }, { drizzle: drizzlePgliteDriver }] = await Promise.all([
+      import('@electric-sql/pglite'),
+      import('drizzle-orm/pglite'),
+    ]);
     const dataDir = resolvePgliteDataDir();
     mkdirSync(dataDir, { recursive: true });
     const client = new PGlite(dataDir);
-    db = drizzlePglite(client, { schema }) as unknown as DB;
+    db = drizzlePgliteDriver(client, { schema }) as unknown as DB;
     close = async () => {
       await client.close();
     };
     logger.info('db ready (embedded PGlite)', { dataDir });
   } else {
-    pgPool = new Pool({
-      connectionString: env.databaseUrl,
+    const handle = createPostgresDb(env.databaseUrl, {
       // One connection is held for the migration advisory lock; never let the
       // pool starve to a single client.
-      max: Math.max(2, env.dbPoolMax),
-      connectionTimeoutMillis: 10_000,
-      idleTimeoutMillis: 30_000,
+      poolMax: Math.max(2, env.dbPoolMax),
     });
-    pgPool.on('error', (err) => {
-      logger.error('pg pool error', { err });
-    });
-    db = drizzlePg(pgPool, { schema }) as unknown as DB;
-    close = async () => {
-      await pgPool!.end();
-    };
+    db = handle.db;
+    pgPool = handle.pool;
+    close = handle.close;
     logger.info('db ready (Postgres)', { poolMax: Math.max(2, env.dbPoolMax) });
   }
 
@@ -150,29 +141,11 @@ export async function closeDb(): Promise<void> {
   if (fn) await fn();
 }
 
-/** Round-trips a trivial query; throws when the database is unreachable. */
-export async function pingDb(db: DB): Promise<void> {
-  await db.execute(sql`select 1`);
-}
-
 /**
  * Runs `fn` while holding a Postgres advisory lock. In Postgres mode returns
  * `null` immediately when another process already holds the lock; in embedded
  * mode always runs `fn`. Used to make the guest reaper single-writer.
  */
 export async function tryWithAdvisoryLock<T>(lockId: number, fn: () => Promise<T>): Promise<T | null> {
-  const pgPool = pool;
-  if (!pgPool) return fn();
-  const client = await pgPool.connect();
-  try {
-    const res = await client.query<{ locked: boolean }>('select pg_try_advisory_lock($1) as locked', [lockId]);
-    if (!res.rows[0]?.locked) return null;
-    try {
-      return await fn();
-    } finally {
-      await client.query('select pg_advisory_unlock($1)', [lockId]).catch(() => {});
-    }
-  } finally {
-    client.release();
-  }
+  return tryWithAdvisoryPool(pool, lockId, fn);
 }

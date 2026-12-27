@@ -68,14 +68,27 @@ export interface LoggerOptions {
 }
 
 function defaultLevel(): LogLevel {
-  const raw = process.env.LOG_LEVEL?.toLowerCase();
+  const overrides = (globalThis as { __CAFEY_ENV__?: Record<string, string | undefined> })
+    .__CAFEY_ENV__;
+  const raw = (
+    overrides?.LOG_LEVEL ??
+    (typeof process !== 'undefined' ? process.env?.LOG_LEVEL : undefined)
+  )?.toLowerCase();
   if (raw === 'debug' || raw === 'info' || raw === 'warn' || raw === 'error') return raw;
   return env.isProduction ? 'info' : 'debug';
 }
 
 export function createLogger(opts: LoggerOptions = {}): Logger {
   const level = opts.level ?? defaultLevel();
-  const sink: LogSink = opts.sink ?? ((line) => process.stdout.write(`${line}\n`));
+  const sink: LogSink =
+    opts.sink ??
+    ((line) => {
+      if (typeof process !== 'undefined' && process.stdout?.write) {
+        process.stdout.write(`${line}\n`);
+      } else {
+        console.log(line);
+      }
+    });
   const bindings = opts.bindings ?? {};
 
   const emit = (lvl: LogLevel, msg: string, fields?: Record<string, unknown>) => {

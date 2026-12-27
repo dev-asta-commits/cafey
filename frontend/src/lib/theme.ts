@@ -44,16 +44,6 @@ export function shade(hex: string, t: number): string {
   return `#${[16, 8, 0].map((s) => ch(s).toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** Glow layers used as the page backdrop, tinted from the theme accents. */
-function pageGlow(accent: string, accent2: string, cobalt?: string): string {
-  const third = cobalt ?? accent2;
-  return [
-    `radial-gradient(900px 600px at 12% -8%, ${hexToRgba(cobalt ?? accent2, 0.18)}, transparent 60%)`,
-    `radial-gradient(760px 520px at 96% 4%, ${hexToRgba(accent, 0.16)}, transparent 58%)`,
-    `radial-gradient(700px 700px at 50% 118%, ${hexToRgba(third, 0.12)}, transparent 60%)`,
-  ].join(', ');
-}
-
 interface Palette {
   bg: string;
   dark: string;
@@ -77,12 +67,14 @@ export function paletteToVars(p: Palette, scheme: 'dark' | 'light'): Record<stri
     '--color-coral': p.accent,
     '--color-mint': p.accent2,
     '--color-cobalt': p.cobalt,
+    '--color-on-accent': foregroundFor(p.accent),
+    '--color-on-cobalt': foregroundFor(p.cobalt),
     '--sf-panel': hexToRgba(p.dark, panelAlpha),
     '--sf-panel-soft': hexToRgba(p.dark, softAlpha),
     '--sf-line': hexToRgba(p.text, lineAlpha),
     '--sf-line-soft': hexToRgba(p.text, lineAlpha * 0.66),
     '--sf-shadow': hexToRgba(scheme === 'dark' ? '#000000' : p.dark, scheme === 'dark' ? 0.55 : 0.22),
-    '--sf-page': pageGlow(p.accent, p.accent2, p.cobalt),
+    '--sf-page': 'none',
     'color-scheme': scheme,
   };
 }
@@ -230,6 +222,11 @@ export function luminance(hex: string): number {
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 }
 
+/** Foreground that stays legible on a filled accent/cobalt surface. */
+export function foregroundFor(hex: string): string {
+  return luminance(hex) > 0.55 ? '#14161A' : '#FFFFFF';
+}
+
 /** Every variable a theme writes, so switching can clear the previous set. */
 export const THEME_VARS = [
   '--color-slatebg',
@@ -239,6 +236,8 @@ export const THEME_VARS = [
   '--color-coral',
   '--color-mint',
   '--color-cobalt',
+  '--color-on-accent',
+  '--color-on-cobalt',
   '--sf-panel',
   '--sf-panel-soft',
   '--sf-line',

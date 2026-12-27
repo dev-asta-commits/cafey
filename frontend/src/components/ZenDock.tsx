@@ -71,16 +71,16 @@ export function ZenDock({ solo, room, mode, activeRoom, onExit }: Props) {
             <ZenIcon size={13} />
           </span>
           <span
-            className="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+            className="rounded-md px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wider"
             style={{ background: tone.bg, color: tone.text }}
           >
             {phase === 'idle' ? 'Ready' : PHASE_LABEL[phase as keyof typeof PHASE_LABEL]}
           </span>
-          <span className="text-[10px] font-semibold tabular-nums text-sand/40">
+          <span className="text-[0.625rem] font-semibold tabular-nums text-sand/40">
             {round}/{totalRounds}
           </span>
           {group && (
-            <span className="chip ml-auto max-w-[86px] truncate !px-2 !py-0.5 text-[10px]">
+            <span className="chip ml-auto max-w-[86px] truncate !px-2 !py-0.5 text-[0.625rem]">
               {activeRoom!.name}
             </span>
           )}
@@ -107,7 +107,7 @@ export function ZenDock({ solo, room, mode, activeRoom, onExit }: Props) {
             <span className="block font-mono text-3xl font-bold leading-none tabular-nums tracking-tight">
               {formatClock(remaining)}
             </span>
-            <span className="mt-1 block text-[11px] font-medium text-sand/45">
+            <span className="mt-1 block text-[0.6875rem] font-medium text-sand/45">
               {done ? 'Block complete' : running ? (group ? 'In progress' : 'Click to pause') : 'Click to start'}
             </span>
           </span>
@@ -124,7 +124,7 @@ export function ZenDock({ solo, room, mode, activeRoom, onExit }: Props) {
           <button
             onClick={toggle}
             disabled={Boolean(group) && running}
-            className="flex flex-[2] items-center justify-center gap-1.5 rounded-xl bg-coral px-3 py-1.5 text-xs font-bold text-white transition hover:brightness-110 disabled:opacity-60"
+            className="flex flex-[2] items-center justify-center gap-1.5 rounded-xl bg-coral px-3 py-1.5 text-xs font-bold text-on-accent transition hover:brightness-110 disabled:opacity-60"
           >
             {running ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
             {primaryLabel}
@@ -141,7 +141,7 @@ export function ZenDock({ solo, room, mode, activeRoom, onExit }: Props) {
 
       <button
         onClick={onExit}
-        className="rounded-full border border-sand/12 bg-slatebg/70 px-3 py-1 text-[10px] font-semibold text-sand/45 backdrop-blur transition hover:text-sand"
+        className="rounded-full border border-sand/12 bg-slatebg/70 px-3 py-1 text-[0.625rem] font-semibold text-sand/45 backdrop-blur transition hover:text-sand"
         title="Press Z to leave zen mode"
       >
         Zen mode · press Z to exit

@@ -26,9 +26,9 @@ export function TimerStage(props: Props) {
   const { mode, onMode, solo, room, activeRoom, onEnterRoom, onLeaveRoom, task, onTask } = props;
 
   return (
-    <section className="glass flex flex-col rounded-3xl p-5 shadow-2xl sm:p-7">
-      <div className="mb-6 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-1 rounded-xl bg-slatebg/60 p-1">
+    <section className="glass flex h-full min-h-0 flex-col rounded-2xl p-3 shadow-xl sm:p-4">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-0.5 rounded-xl bg-slatebg/60 p-0.5">
           <ModeTab active={mode === 'solo'} onClick={() => onMode('solo')} tone="coral">
             Solo
           </ModeTab>
@@ -63,11 +63,11 @@ function ModeTab({
   tone: 'coral' | 'cobalt';
   children: React.ReactNode;
 }) {
-  const activeCls = tone === 'coral' ? 'bg-coral text-white' : 'bg-cobalt text-white';
+  const activeCls = tone === 'coral' ? 'bg-coral text-on-accent' : 'bg-cobalt text-on-cobalt';
   return (
     <button
       onClick={onClick}
-      className={`rounded-lg px-4 py-1.5 text-sm font-bold transition ${
+      className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
         active ? `${activeCls} shadow` : 'text-sand/50 hover:text-sand/85'
       }`}
     >
@@ -82,39 +82,44 @@ function SoloBody({ solo, task, onTask }: { solo: SoloTimer; task: string; onTas
   const tone = PHASE_TONE[solo.phase];
 
   return (
-    <div className="flex flex-col items-center">
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
       <PhasePicker current={solo.phase} onPick={solo.choosePhase} />
 
       <TimerRing progress={solo.progress} color={tone.ring} active={solo.running}>
-        <div className="font-mono text-6xl font-bold tabular-nums tracking-tight sm:text-7xl">
+        <div className="font-mono text-4xl font-bold tabular-nums tracking-tight sm:text-5xl">
           {formatClock(solo.remaining)}
         </div>
-        <div className={`mt-1 text-sm font-semibold uppercase tracking-[0.2em] ${tone.text}`}>
+        <div className={`mt-0.5 text-[0.6875rem] font-semibold uppercase tracking-[0.18em] ${tone.text}`}>
           {PHASE_LABEL[solo.phase]}
         </div>
       </TimerRing>
 
       <RoundPips round={solo.round} total={solo.totalRounds} />
 
-      <div className="mt-6 flex items-center gap-3">
+      <div className="mt-3 flex items-center gap-2">
         {solo.running ? (
-          <button onClick={solo.pause} className="w-28 rounded-xl bg-coral px-4 py-2.5 font-bold text-white transition hover:brightness-110">
+          <button onClick={solo.pause} className="w-24 rounded-xl bg-coral px-3 py-2 text-sm font-bold text-on-accent transition hover:brightness-110 lg:w-28">
             Pause
           </button>
         ) : (
-          <button onClick={solo.start} className="w-28 rounded-xl bg-coral px-4 py-2.5 font-bold text-white transition hover:brightness-110">
+          <button onClick={solo.start} className="w-24 rounded-xl bg-coral px-3 py-2 text-sm font-bold text-on-accent transition hover:brightness-110 lg:w-28">
             Start
           </button>
         )}
-        <button onClick={solo.skip} className="btn-ghost w-28">
+        <button onClick={solo.skip} className="btn-ghost w-24 !py-2 text-sm lg:w-28">
           Skip
         </button>
-        <button onClick={solo.reset} className="btn-ghost w-28">
+        <button onClick={solo.reset} className="btn-ghost w-24 !py-2 text-sm lg:w-28">
           Reset
         </button>
       </div>
 
-      <TaskField task={task} onTask={onTask} hint="What are you focusing on?" />
+      <TaskField
+        task={task}
+        onTask={onTask}
+        hint="What are you focusing on?"
+        className="mt-3 w-full max-w-[19rem] lg:max-w-[22rem]"
+      />
     </div>
   );
 }
@@ -139,44 +144,44 @@ function GroupBody({
   const running = !idle && room.remaining > 0;
 
   return (
-    <div className="flex flex-col items-center">
-      <div className="mb-4 flex items-center gap-2 text-sm text-sand/60">
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
+      <div className="mb-2 flex items-center gap-2 text-xs text-sand/60">
         <span className="inline-flex h-2 w-2 animate-pulse-dot rounded-full bg-mint" />
         Live · synced to the room clock
       </div>
 
       <TimerRing progress={room.progress} color={tone.ring} active={running}>
-        <div className="font-mono text-6xl font-bold tabular-nums tracking-tight sm:text-7xl">
+        <div className="font-mono text-4xl font-bold tabular-nums tracking-tight sm:text-5xl">
           {formatClock(idle ? meta.focusMin * 60 : room.remaining)}
         </div>
-        <div className={`mt-1 text-sm font-semibold uppercase tracking-[0.2em] ${tone.text}`}>
+        <div className={`mt-0.5 text-[0.6875rem] font-semibold uppercase tracking-[0.18em] ${tone.text}`}>
           {PHASE_LABEL[phase]}
         </div>
       </TimerRing>
 
       {clock && <RoundPips round={clock.round} total={clock.totalRounds} />}
 
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
         {idle ? (
           <>
             <button
               onClick={() => room.start('focus')}
-              className="rounded-xl bg-coral px-5 py-2.5 font-bold text-white transition hover:brightness-110"
+              className="rounded-xl bg-coral px-4 py-2 text-sm font-bold text-on-accent transition hover:brightness-110"
             >
               Start focus · {meta.focusMin}m
             </button>
-            <button onClick={() => room.start('short')} className="btn-ghost">
+            <button onClick={() => room.start('short')} className="btn-ghost !py-2 text-sm">
               Short break
             </button>
           </>
         ) : (
           <>
-            <button onClick={() => room.start('focus')} className="btn-ghost" title="Restart the focus phase">
+            <button onClick={() => room.start('focus')} className="btn-ghost !py-2 text-sm" title="Restart the focus phase">
               Restart
             </button>
             <button
               onClick={room.skip}
-              className="rounded-xl bg-cobalt px-5 py-2.5 font-bold text-white transition hover:brightness-110"
+              className="rounded-xl bg-cobalt px-4 py-2 text-sm font-bold text-on-cobalt transition hover:brightness-110"
             >
               Next phase
             </button>
@@ -226,13 +231,13 @@ function RoomLobby({
   }
 
   return (
-    <div className="mx-auto w-full max-w-sm">
-      <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-slatebg/60 p-1">
+    <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center">
+      <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-slatebg/60 p-0.5">
         {(['join', 'create'] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
               tab === t ? 'bg-slatelight text-sand' : 'text-sand/50 hover:text-sand/80'
             }`}
           >
@@ -242,9 +247,9 @@ function RoomLobby({
       </div>
 
       {tab === 'join' ? (
-        <form onSubmit={handleJoin} className="space-y-4">
+        <form onSubmit={handleJoin} className="space-y-2.5">
           <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-sand/45">
+            <span className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wide text-sand/45">
               Room code
             </span>
             <input
@@ -252,37 +257,37 @@ function RoomLobby({
               onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
               placeholder="ABC123"
               maxLength={8}
-              className="w-full rounded-xl border border-sand/12 bg-slatebg/60 px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.35em] text-sand placeholder:text-sand/25 outline-none focus:border-cobalt/60 focus:ring-2 focus:ring-cobalt/25"
+              className="w-full rounded-xl border border-sand/12 bg-slatebg/60 px-3 py-2 text-center font-mono text-xl font-bold tracking-[0.25em] text-sand placeholder:text-sand/25 outline-none focus:border-cobalt/60 focus:ring-2 focus:ring-cobalt/25"
             />
           </label>
-          <button type="submit" disabled={joinM.isPending || joinCode.trim().length < 4} className="btn-primary">
+          <button type="submit" disabled={joinM.isPending || joinCode.trim().length < 4} className="btn-primary !py-2 text-sm">
             {joinM.isPending ? 'Joining…' : 'Join room'}
           </button>
         </form>
       ) : (
-        <form onSubmit={handleCreate} className="space-y-4">
+        <form onSubmit={handleCreate} className="space-y-2.5">
           <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-sand/45">
+            <span className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wide text-sand/45">
               Room name
             </span>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Deep work sprint"
-              className="w-full rounded-xl border border-sand/12 bg-slatebg/60 px-4 py-2.5 text-sand placeholder:text-sand/30 outline-none focus:border-coral/60 focus:ring-2 focus:ring-coral/25"
+              className="w-full rounded-xl border border-sand/12 bg-slatebg/60 px-3 py-2 text-sm text-sand placeholder:text-sand/30 outline-none focus:border-coral/60 focus:ring-2 focus:ring-coral/25"
             />
           </label>
           <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-sand/45">
+            <span className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wide text-sand/45">
               Focus length
             </span>
-            <div className="flex gap-2">
+            <div className="flex gap-1.5">
               {[15, 25, 45, 50].map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => setFocusMin(m)}
-                  className={`flex-1 rounded-lg border px-2 py-2 text-sm font-semibold transition ${
+                  className={`flex-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${
                     focusMin === m
                       ? 'border-coral/60 bg-coral/15 text-sand'
                       : 'border-sand/12 text-sand/55 hover:text-sand'
@@ -293,7 +298,7 @@ function RoomLobby({
               ))}
             </div>
           </label>
-          <button type="submit" disabled={createM.isPending || !name.trim()} className="btn-primary">
+          <button type="submit" disabled={createM.isPending || !name.trim()} className="btn-primary !py-2 text-sm">
             {createM.isPending ? 'Creating…' : 'Create room'}
           </button>
         </form>
@@ -307,12 +312,12 @@ function RoomLobby({
 function PhasePicker({ current, onPick }: { current: Phase; onPick: (p: Phase) => void }) {
   const choices: Phase[] = ['focus', 'short', 'long'];
   return (
-    <div className="mb-4 flex items-center gap-1 rounded-xl bg-slatebg/60 p-1">
+    <div className="mb-2 flex items-center gap-0.5 rounded-xl bg-slatebg/60 p-0.5">
       {choices.map((p) => (
         <button
           key={p}
           onClick={() => onPick(p)}
-          className={`rounded-lg px-3 py-1 text-xs font-bold uppercase tracking-wide transition ${
+          className={`rounded-lg px-2.5 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide transition ${
             current === p ? 'bg-slatelight text-sand' : 'text-sand/45 hover:text-sand/80'
           }`}
         >
@@ -326,7 +331,7 @@ function PhasePicker({ current, onPick }: { current: Phase; onPick: (p: Phase) =
 function RoundPips({ round, total }: { round: number; total: number }) {
   const idx = ((round - 1) % total) + 1;
   return (
-    <div className="mt-5 flex items-center gap-2">
+    <div className="mt-2.5 flex items-center gap-2">
       {Array.from({ length: total }).map((_, i) => (
         <span key={i} className={`h-1.5 rounded-full transition-all ${i < idx ? 'w-6 bg-coral' : 'w-3 bg-sand/20'}`} />
       ))}
@@ -337,14 +342,24 @@ function RoundPips({ round, total }: { round: number; total: number }) {
   );
 }
 
-function TaskField({ task, onTask, hint }: { task: string; onTask: (t: string) => void; hint: string }) {
+function TaskField({
+  task,
+  onTask,
+  hint,
+  className = 'mt-3 w-full',
+}: {
+  task: string;
+  onTask: (t: string) => void;
+  hint: string;
+  className?: string;
+}) {
   return (
-    <div className="mt-7 w-full">
+    <div className={className}>
       <input
         value={task}
         onChange={(e) => onTask(e.target.value)}
         placeholder={hint}
-        className="w-full rounded-xl border border-sand/10 bg-slatebg/40 px-4 py-3 text-center text-sm text-sand placeholder:text-sand/30 outline-none transition focus:border-sand/25"
+        className="w-full rounded-xl border border-sand/10 bg-slatebg/40 px-3 py-2 text-center text-xs text-sand placeholder:text-sand/30 outline-none transition focus:border-sand/25"
       />
     </div>
   );
@@ -357,11 +372,11 @@ function PresenceStrip({
 }) {
   if (members.length === 0) return null;
   return (
-    <div className="mt-6 flex flex-wrap items-center justify-center gap-3 border-t border-sand/10 pt-5">
+    <div className="mt-3 flex flex-wrap items-center justify-center gap-2 border-t border-sand/10 pt-2">
       {members.map((m) => (
         <div key={m.userId} className="flex items-center gap-2">
           <span className="relative">
-            <Avatar name={m.name} image={m.image} size={28} className="rounded-full" />
+            <Avatar name={m.name} image={m.image} size={24} className="rounded-full" />
             <span
               className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-slatedark ${
                 m.state === 'focus' ? 'bg-coral' : m.state === 'break' ? 'bg-mint' : 'bg-sand/40'

@@ -1,4 +1,4 @@
-# SyncFocus MVP — Social Pomodoro Session Hub
+# Cafey MVP — Social Pomodoro Session Hub
 
 > **Goal:** A web app where people run Pomodoro focus sessions **together** and **compare
 > their statistics** against friends. Join a shared room, keep a synced timer, chat while
@@ -65,35 +65,39 @@ The `backend/` and `frontend/` folders are currently empty — this is the initi
 
 | Layer | Choice | Why |
 |---|---|---|
-| Runtime | **Bun** | Runtime + package manager + bundler + test runner in one; native WebSocket & SQLite |
+| Runtime | **Cloudflare Workers** (local dev/tooling: Bun) | Single-origin edge runtime with static assets, SSE, Durable Objects, Hyperdrive; Bun for local dev/tests/build |
 | Frontend | **React + TypeScript + Tailwind** (Vite or Bun's bundler) | Reference is Tailwind; component reuse for timer/chat; TS guards sync state |
 | API | **tRPC** | End-to-end types from router → React hooks, no codegen; one client for queries + subscriptions |
-| Realtime | **tRPC subscriptions over WebSocket** (Bun native `ws`) | Room broadcast, presence, chat, reactions — typed like the rest of the API |
-| DB / ORM | **Drizzle ORM** on **Prisma Postgres** | Drizzle = typed schema + SQL-first migrations; Prisma Postgres = managed Postgres, zero-ops |
+| Realtime | **tRPC subscriptions over SSE** + **Durable Object** per room | Room broadcast, presence, chat, reactions across Worker isolates — typed like the rest of the API |
+| DB / ORM | **Drizzle ORM** on managed **Postgres** via **Hyperdrive** | Drizzle = typed schema + SQL-first migrations; Postgres + Hyperdrive = pooled edge access, zero-ops |
 | Auth | **BetterAuth** | Sessions, email/password + OAuth, cookie handling; ships its own tables + Drizzle adapter |
 | Monorepo | `frontend/` + `backend/` (Bun workspaces) | Already scaffolded as two folders |
 
-> **Note:** Prisma Postgres is the **hosted Postgres database** (connection string from
-> `prisma.io`), not the Prisma ORM — we use **Drizzle** as the ORM against it (via the
-> `pg` driver / Prisma Postgres serverless driver).
+> **Note:** Managed Postgres is reached from the Worker through a Cloudflare
+> **Hyperdrive** binding; local dev uses embedded PGlite or a local `pg` URL. We use
+> **Drizzle** as the ORM with the `pg` driver.
 
 ---
 
 ## 4. Architecture
 
 ```
-frontend (React + tRPC client)          backend (Bun + tRPC server)
-        │  ── HTTP query/mutation ──────────▶  routers ──▶ Drizzle ──▶ Prisma Postgres
-        └─── WS subscription ───────────────▶  room router (live channel)
-                                               │
-                                          BetterAuth ── session cookie / token
+frontend (React + tRPC client)
+        │  ── HTTP query/mutation ──────────▶ Cloudflare Worker (tRPC routers)
+        │                                          │  ├─▶ Drizzle ─▶ Hyperdrive ─▶ Postgres
+        └─── SSE subscription ─────────────▶ Worker `/trpc` ─▶ RoomHubDO (per room)
+                                                   │
+                                              BetterAuth ── session cookie / token
 ```
 
-- **tRPC routers** for auth session, friends, stats, room CRUD (request/response).
-- **tRPC subscriptions over WebSocket** for the live channel: join/leave, tick sync,
-  presence, chat, reactions. Server is the single source of truth for the room clock.
+- **tRPC routers** for auth session, friends, stats, room CRUD (request/response),
+  served by the Worker fetch handler (`backend/src/http.ts`).
+- **tRPC subscriptions over SSE** for the live channel: join/leave, tick sync,
+  presence, chat, reactions. A Durable Object per room fans events out across
+  isolates; the server is the single source of truth for the room clock.
 - **BetterAuth** owns identity (session cookies); tRPC context resolves `ctx.user`
-  from the session. The same session authenticates the WS upgrade.
+  from the session. The same session authenticates SSE subscriptions via the
+  same-origin cookie.
 
 ### Synced timer model
 Do **not** tick a counter on each server interval. On room start, server stores
@@ -171,7 +175,7 @@ export const focusSession = pgTable('focus_session', {
 ## 6. API Surface — tRPC Routers (MVP)
 
 All procedures validate input with **zod**. Queries/mutations over HTTP;
-subscriptions over WebSocket. Auth endpoints are mounted by BetterAuth at
+subscriptions over SSE. Auth endpoints are mounted by BetterAuth at
 `/api/auth/*` (`signIn`, `signUp`, `signOut`, `session`).
 
 **`auth`** — session is resolved into `ctx.user`; `auth.me` returns profile + derived streak + today's pomos.
@@ -190,7 +194,7 @@ subscriptions over WebSocket. Auth endpoints are mounted by BetterAuth at
 - `room.byCode({ code })` · `room.join({ code })` · `room.leave({ roomId })`
 - `room.start({ roomId, phase, durationSec })` · `room.skip({ roomId })`
 
-**`room` subscriptions (WebSocket)**
+**`room` subscriptions (SSE)**
 - `room.onState({ roomId })` — `{ phase, durationSec, startedAt, round }` (authoritative clock)
 - `room.onPresence({ roomId })` — members + `{ state }`
 - `room.onMessage({ roomId })` — chat / reaction / system events
@@ -200,7 +204,7 @@ subscriptions over WebSocket. Auth endpoints are mounted by BetterAuth at
 ### tRPC + React client
 - One `AppRouter` type exported from `backend`, consumed by the `frontend` client
   (`@trpc/react-query` `createTRPCReact<AppRouter>()`).
-- Subscriptions use `httpSubscriptionLink` over WS (`wsLink` / Bun native `ws`).
+- Subscriptions use `httpSubscriptionLink` over SSE against the same `/trpc` endpoint.
 
 ---
 
@@ -228,7 +232,7 @@ Mirrors the reference image (`lg:grid-cols-12`, 8-col timer + 4-col social aside
 
 | # | Milestone | Deliverable |
 |---|---|---|
-| M0 | Scaffold | Bun workspaces; React+TS+Tailwind frontend; tRPC server on Bun; Drizzle → Prisma Postgres; BetterAuth wired; shared token config |
+| M0 | Scaffold | Bun workspaces; React+TS+Tailwind frontend; tRPC on Cloudflare Workers (Bun local dev); Drizzle → Postgres via Hyperdrive; BetterAuth wired; shared token config |
 | M1 | Solo timer | Ring timer, modes, task input, controls, checklist, sounds — pixel-match reference |
 | M2 | Auth + profile | Register/login/refresh, `/me`, streak & today-pomos |
 | M3 | Rooms (realtime) | Create/join/leave, synced clock, presence, member states |

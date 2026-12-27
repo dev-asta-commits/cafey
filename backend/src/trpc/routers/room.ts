@@ -67,17 +67,17 @@ async function systemMessage(db: DB, roomId: string, body: string) {
     kind: 'system',
     createdAt: row!.createdAt.getTime(),
   };
-  hub.publish(roomId, { type: 'message', message: event });
+  await hub.publish(roomId, { type: 'message', message: event });
   metrics.messagesSentTotal.inc({ kind: 'system' });
 }
 
 async function broadcastPresence(db: DB, roomId: string) {
-  hub.publish(roomId, { type: 'presence', members: await loadPresence(db, roomId) });
+  await hub.publish(roomId, { type: 'presence', members: await loadPresence(db, roomId) });
 }
 
 async function broadcastState(db: DB, roomId: string) {
   const clock = await loadClock(db, roomId);
-  if (clock) hub.publish(roomId, { type: 'state', clock });
+  if (clock) await hub.publish(roomId, { type: 'state', clock });
 }
 
 async function assertMember(db: DB, roomId: string, userId: string) {
@@ -359,7 +359,7 @@ export const roomRouter = router({
         .insert(message)
         .values({ roomId: input.roomId, userId: ctx.user.id, body: input.body, kind: 'chat' })
         .returning();
-      hub.publish(input.roomId, {
+      await hub.publish(input.roomId, {
         type: 'message',
         message: {
           id: row!.id,
@@ -385,7 +385,7 @@ export const roomRouter = router({
         .insert(message)
         .values({ roomId: input.roomId, userId: ctx.user.id, body: input.emoji, kind: 'reaction' })
         .returning();
-      hub.publish(input.roomId, {
+      await hub.publish(input.roomId, {
         type: 'message',
         message: {
           id: row!.id,
@@ -402,7 +402,7 @@ export const roomRouter = router({
       return { id: row!.id };
     }),
 
-  // ── WebSocket subscriptions (server-authoritative, PLAN.md §4/§6) ──────
+  // ── SSE subscriptions (server-authoritative, PLAN.md §4/§6) ──────
   onState: protectedProcedure
     .input(z.object({ roomId: z.string().max(64) }))
     .subscription(({ ctx, input }) => {

@@ -1,4 +1,4 @@
-# SyncFocus — Privacy Policy (draft)
+# Cafey — Privacy Policy (draft)
 
 _Status: working draft for legal review before public launch._
 

@@ -2,9 +2,10 @@ node_modules/
 dist/
 .data/
 *.log
-.env
 .DS_Store
 frontend/dist/
+
+.env
 
 # Never commit emitted JS beside TS sources (R14: shadow copies shadow the .ts)
 backend/src/**/*.js

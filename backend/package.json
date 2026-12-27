@@ -11,6 +11,8 @@
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "build": "bun build src/index.ts --target=bun --outdir=dist",
+    "worker:dev": "wrangler dev",
+    "deploy": "wrangler deploy",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "purge:guests": "bun scripts/purge-guests.ts",
@@ -19,6 +21,7 @@
     "verify:tweaks": "bun scripts/verify-tweaks.ts",
     "verify:palettes": "bun scripts/verify-palettes-guests.ts",
     "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push"
   },
   "dependencies": {
@@ -29,15 +32,16 @@
     "drizzle-orm": "^0.45.4",
     "nodemailer": "^11.1.0",
     "pg": "^8.13.1",
-    "ws": "^8.18.0",
+    "postgres": "^4.3.0",
     "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@trpc/client": "^11.0.0-rc.700",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.11.10",
-    "@types/ws": "^8.5.13",
     "bun-types": "latest",
-    "drizzle-kit": "^0.31.11"
+    "drizzle-kit": "^0.31.11",
+    "wrangler": "^4.177.0"
   }
 }

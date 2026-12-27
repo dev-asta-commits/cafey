@@ -6,7 +6,6 @@ import { TopNav } from './components/TopNav';
 import { TimerStage, type Mode } from './components/TimerStage';
 import { SocialAside } from './components/SocialAside';
 import { TodayCard } from './components/TodayCard';
-import { AmbientSound } from './components/AmbientSound';
 import { Leaderboard } from './components/Leaderboard';
 import { Profile } from './components/Profile';
 import { AppearanceDrawer } from './components/ThemeStudio';
@@ -110,10 +109,10 @@ export function App() {
 
   if (isPending) {
     return (
-      <div className="grid min-h-full place-items-center">
-        <div className="flex flex-col items-center gap-3 text-sand/50">
-          <span className="h-8 w-8 animate-spin rounded-full border-2 border-sand/20 border-t-coral" />
-          <span className="text-sm">Loading SyncFocus…</span>
+      <div className="grid h-full place-items-center overflow-hidden">
+        <div className="flex flex-col items-center gap-2 text-sand/50">
+          <span className="h-7 w-7 animate-spin rounded-full border-2 border-sand/20 border-t-coral" />
+          <span className="text-xs">Loading Cafey…</span>
         </div>
       </div>
     );
@@ -127,7 +126,7 @@ export function App() {
   // Zen mode strips the page down to a lone docked timer.
   if (prefs.zen) {
     return (
-      <div className="min-h-full">
+      <div className="h-full overflow-hidden">
         <ZenDock
           solo={solo}
           room={room}
@@ -165,11 +164,10 @@ export function App() {
         notify={notify}
       />
     ),
-    sound: <AmbientSound />,
   };
 
   return (
-    <div className="min-h-full">
+    <div className="flex h-dvh flex-col overflow-hidden">
       <TopNav
         view={view}
         onView={(v) => {
@@ -185,13 +183,14 @@ export function App() {
         onToggleZen={toggleZen}
       />
 
-      <main className="mx-auto max-w-[1180px] px-5 py-6">
+      <main className="mx-auto flex min-h-0 w-full max-w-[1180px] flex-1 flex-col overflow-hidden px-4 py-3 lg:max-w-[1400px] lg:px-6 lg:py-4 2xl:max-w-[1560px]">
         {view === 'focus' ? (
-          <div className="space-y-5">
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden lg:grid-cols-[minmax(0,1.55fr)_minmax(330px,1fr)] lg:gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(360px,1fr)] xl:gap-5">
             {modules.timer}
-            {modules.today}
-            {modules.social}
-            {modules.sound}
+            <div className="flex min-h-0 flex-col gap-3 overflow-hidden lg:gap-4 xl:gap-5">
+              {modules.today}
+              {modules.social}
+            </div>
           </div>
         ) : view === 'leaderboard' ? (
           <Leaderboard myName={name} onOpenProfile={openProfile} />
@@ -205,8 +204,8 @@ export function App() {
         )}
       </main>
 
-      <footer className="mx-auto max-w-[1180px] px-5 pb-8 pt-2 text-center text-xs text-sand/30">
-        SyncFocus · focus together · built for the PLAN.md MVP
+      <footer className="shrink-0 px-4 pb-1.5 pt-0.5 text-center text-[0.625rem] text-sand/30 lg:pb-2">
+        Cafey · focus together
       </footer>
 
       <AppearanceDrawer open={appearance} onClose={() => setAppearance(false)} />
@@ -217,11 +216,11 @@ export function App() {
 
 function Toasts({ toasts }: { toasts: Toast[] }) {
   return (
-    <div className="pointer-events-none fixed bottom-5 right-5 z-50 flex w-72 flex-col gap-2">
+    <div className="pointer-events-none fixed bottom-3 right-3 z-50 flex w-64 flex-col gap-1.5">
       {toasts.map((t) => (
         <div
           key={t.id}
-          className="glass animate-rise rounded-xl px-4 py-3 text-sm font-medium text-sand shadow-2xl"
+          className="glass animate-rise rounded-xl px-3 py-2 text-xs font-medium text-sand shadow-xl"
         >
           {t.msg}
         </div>

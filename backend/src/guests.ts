@@ -1,9 +1,8 @@
 import { inArray, lt, like, and, eq } from 'drizzle-orm';
 import { message, palette, room, userPref, user } from './db/schema';
-import { REAPER_LOCK_ID, tryWithAdvisoryLock, type DB } from './db';
-import { logger } from './log';
-import { metrics } from './metrics';
-import { reportError } from './error-report';
+import type { DB } from './db/types';
+
+export const REAPER_LOCK_ID = 7_726_241_351;
 
 /**
  * Guest accounts are the throwaway accounts `continueAsGuest()` provisions:
@@ -101,52 +100,6 @@ export async function purgeExpiredGuests(
   await db.delete(user).where(inArray(user.id, ids));
 
   return { deleted: ids, rooms: hostedRooms.length, messages: authored.length };
-}
-
-/**
- * Runs the purge now, then on a fixed interval. Returns a stop function.
- * Failures are logged, never thrown — a cleanup hiccup must not take the
- * server down.
- *
- * In Postgres mode a session advisory lock makes the sweep single-writer, so
- * N replicas don't purge in parallel (the purge itself is idempotent).
- */
-export function startGuestReaper(
-  db: DB,
-  { intervalMs = 60 * 60 * 1000 }: { intervalMs?: number } = {},
-): () => void {
-  let running = false;
-
-  const tick = async () => {
-    if (running) return;
-    running = true;
-    try {
-      await tryWithAdvisoryLock(REAPER_LOCK_ID, async () => {
-        const res = await purgeExpiredGuests(db);
-        if (res.deleted.length > 0) {
-          metrics.guestPurgesTotal.inc({ kind: 'guests' }, res.deleted.length);
-          metrics.guestPurgesTotal.inc({ kind: 'rooms' }, res.rooms);
-          metrics.guestPurgesTotal.inc({ kind: 'messages' }, res.messages);
-          logger.info('guest purge', {
-            guests: res.deleted.length,
-            rooms: res.rooms,
-            messages: res.messages,
-          });
-        }
-      });
-    } catch (err) {
-      reportError(err, { job: 'guest-reaper' });
-    } finally {
-      running = false;
-    }
-  };
-
-  void tick();
-  const timer = setInterval(() => void tick(), intervalMs);
-  // Don't hold the process open just for the reaper.
-  if (typeof timer.unref === 'function') timer.unref();
-
-  return () => clearInterval(timer);
 }
 
 /** Used by tests/scripts that need the count without deleting. */

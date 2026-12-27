@@ -49,12 +49,12 @@ export function ChatPanel({
 
   if (!roomName) {
     return (
-      <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-        <span className="mb-3 text-sand/40">
-          <ChatIcon size={34} />
+      <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+        <span className="mb-2 text-sand/40">
+          <ChatIcon size={28} />
         </span>
-        <p className="text-sm font-semibold text-sand/70">No active room</p>
-        <p className="mt-1 text-xs text-sand/40">
+        <p className="text-xs font-semibold text-sand/70">No active room</p>
+        <p className="mt-1 text-[0.6875rem] text-sand/40">
           Join or create a room to chat and send reactions with your focus group.
         </p>
       </div>
@@ -63,8 +63,8 @@ export function ChatPanel({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="mb-3 flex items-center gap-2">
-        <h3 className="truncate text-sm font-bold uppercase tracking-wide text-sand/50">
+      <div className="mb-2 flex items-center gap-2">
+        <h3 className="truncate text-xs font-bold uppercase tracking-wide text-sand/50">
           {roomName}
         </h3>
         <span className="inline-flex h-1.5 w-1.5 animate-pulse-dot rounded-full bg-mint" />
@@ -79,12 +79,12 @@ export function ChatPanel({
         ))}
       </div>
 
-      <div className="mt-3 flex items-center gap-1.5">
+      <div className="mt-2 flex items-center gap-1">
         {QUICK.map((e) => (
           <button
             key={e}
             onClick={() => onReact(e)}
-            className="grid h-8 w-8 place-items-center rounded-lg text-base transition hover:bg-slatelight/60"
+            className="grid h-7 w-7 place-items-center rounded-lg text-sm transition hover:bg-slatelight/60"
             title={`React ${e}`}
           >
             {e}
@@ -92,18 +92,18 @@ export function ChatPanel({
         ))}
       </div>
 
-      <form onSubmit={submit} className="mt-2 flex items-center gap-2">
+      <form onSubmit={submit} className="mt-1.5 flex items-center gap-1.5">
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Message the room…"
           maxLength={500}
-          className="flex-1 rounded-xl border border-sand/12 bg-slatebg/50 px-3.5 py-2.5 text-sm outline-none focus:border-cobalt/50"
+          className="min-w-0 flex-1 rounded-xl border border-sand/12 bg-slatebg/50 px-3 py-1.5 text-xs outline-none focus:border-cobalt/50"
         />
         <button
           type="submit"
           disabled={!draft.trim()}
-          className="grid h-10 w-10 place-items-center rounded-xl bg-cobalt font-bold text-white transition hover:brightness-110 disabled:opacity-40"
+          className="grid h-8 w-8 place-items-center rounded-lg bg-cobalt text-sm font-bold text-on-cobalt transition hover:brightness-110 disabled:opacity-40"
           aria-label="Send"
         >
           ↑
@@ -116,7 +116,7 @@ export function ChatPanel({
 function MessageRow({ m }: { m: ChatEvent }) {
   if (m.kind === 'system') {
     return (
-      <p className="py-0.5 text-center text-[11px] font-medium text-sand/40">{m.body}</p>
+      <p className="py-0.5 text-center text-[0.625rem] font-medium text-sand/40">{m.body}</p>
     );
   }
 
@@ -130,14 +130,14 @@ function MessageRow({ m }: { m: ChatEvent }) {
   }
 
   return (
-    <div className="flex animate-rise items-start gap-2.5">
-      <Avatar name={m.name ?? '?'} image={m.image} size={28} className="mt-0.5 rounded-full" />
+    <div className="flex animate-rise items-start gap-2">
+      <Avatar name={m.name ?? '?'} image={m.image} size={22} className="mt-0.5 rounded-full" />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className="text-xs font-bold text-sand/80">{m.name ?? 'Someone'}</span>
-          <span className="text-[10px] text-sand/35">{relativeTime(m.createdAt)}</span>
+          <span className="text-[0.6875rem] font-bold text-sand/80">{m.name ?? 'Someone'}</span>
+          <span className="text-[0.625rem] text-sand/35">{relativeTime(m.createdAt)}</span>
         </div>
-        <p className="mt-0.5 break-words rounded-xl rounded-tl-sm bg-slatelight/60 px-3 py-1.5 text-sm text-sand/95">
+        <p className="mt-0.5 break-words rounded-xl rounded-tl-sm bg-slatelight/60 px-2.5 py-1 text-xs text-sand/95">
           {m.body}
         </p>
       </div>

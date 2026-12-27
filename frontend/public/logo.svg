@@ -1,15 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="SyncFocus">
-  <defs>
-    <linearGradient id="sf-face" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#343842" />
-      <stop offset="1" stop-color="#1E2027" />
-    </linearGradient>
-    <linearGradient id="sf-ring" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FF7A57" />
-      <stop offset="1" stop-color="#F85931" />
-    </linearGradient>
-  </defs>
-  <rect width="32" height="32" rx="9" fill="url(#sf-face)" />
-  <path d="M16 7.5a8.5 8.5 0 1 1-6.01 2.49" fill="none" stroke="url(#sf-ring)" stroke-width="3" stroke-linecap="round" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Cafey">
+  <rect width="32" height="32" rx="9" fill="#343842" />
+  <path d="M16 7.5a8.5 8.5 0 1 1-6.01 2.49" fill="none" stroke="#F85931" stroke-width="3" stroke-linecap="round" />
   <path d="M16 11.5V16l3.2 2" fill="none" stroke="#E8D5B7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
 </svg>

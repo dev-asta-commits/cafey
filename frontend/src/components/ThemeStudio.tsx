@@ -186,14 +186,14 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
             <button
               key={t.v}
               onClick={() => setTab(t.v)}
-              className={`flex items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-[11px] font-semibold transition ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-[0.6875rem] font-semibold transition ${
                 tab === t.v ? 'bg-slatelight text-sand' : 'text-sand/50 hover:text-sand/80'
               }`}
             >
               {t.icon}
               {t.label}
               {t.v === 'library' && (palettes.data?.length ?? 0) > 0 && (
-                <span className="rounded-full bg-coral/25 px-1.5 text-[9px] font-bold text-coral">
+                <span className="rounded-full bg-coral/25 px-1.5 text-[0.5625rem] font-bold text-coral">
                   {palettes.data!.length}
                 </span>
               )}
@@ -227,11 +227,11 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
                   <p className="mt-2.5 text-sm font-bold" style={{ color: t.vars['--color-sand'] }}>
                     {t.label}
                   </p>
-                  <p className="text-[10px] uppercase tracking-wide" style={{ color: t.vars['--color-sand'], opacity: 0.45 }}>
+                  <p className="text-[0.625rem] uppercase tracking-wide" style={{ color: t.vars['--color-sand'], opacity: 0.45 }}>
                     {t.scheme}
                   </p>
                   {active && (
-                    <span className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded-full bg-coral text-white">
+                    <span className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded-full bg-coral text-on-accent">
                       <CheckIcon size={12} />
                     </span>
                   )}
@@ -259,7 +259,7 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold">{f.label}</span>
-                    <span className="block text-[11px] text-sand/40">{f.hint}</span>
+                    <span className="block text-[0.6875rem] text-sand/40">{f.hint}</span>
                   </span>
                   <input
                     value={draft[f.key]}
@@ -296,7 +296,7 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
                 className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
                   prefs.theme === 'custom'
                     ? 'bg-mint/20 text-mint'
-                    : 'bg-coral text-white hover:brightness-110'
+                    : 'bg-coral text-on-accent hover:brightness-110'
                 }`}
                 onClick={() => setTheme('custom')}
               >
@@ -305,7 +305,7 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
             </div>
 
             <div className="rounded-2xl border border-sand/10 bg-slatebg/40 p-3">
-              <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wide text-sand/50">
+              <h4 className="mb-2 text-[0.6875rem] font-bold uppercase tracking-wide text-sand/50">
                 Save this palette
               </h4>
               <div className="flex gap-2">
@@ -325,15 +325,15 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
                 <button
                   onClick={saveCurrentPalette}
                   disabled={!paletteName.trim() || savePalette.isPending}
-                  className="flex items-center gap-1.5 rounded-lg bg-coral px-3 py-2 text-xs font-bold text-white transition hover:brightness-110 disabled:opacity-40"
+                  className="flex items-center gap-1.5 rounded-lg bg-coral px-3 py-2 text-xs font-bold text-on-accent transition hover:brightness-110 disabled:opacity-40"
                 >
                   <BookmarkIcon size={14} />
                   Save
                 </button>
               </div>
-              {saveError && <p className="mt-2 text-[11px] text-coral">{saveError}</p>}
+              {saveError && <p className="mt-2 text-[0.6875rem] text-coral">{saveError}</p>}
               {palettes.data && palettes.data.length >= 50 && (
-                <p className="mt-2 text-[11px] text-amber-400">
+                <p className="mt-2 text-[0.6875rem] text-amber-400">
                   Your library is full (50). Delete one to save more.
                 </p>
               )}
@@ -350,7 +350,7 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
             </p>
 
             <div className="rounded-2xl border border-sand/10 bg-slatebg/40 p-3">
-              <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wide text-sand/50">
+              <h4 className="mb-2 text-[0.6875rem] font-bold uppercase tracking-wide text-sand/50">
                 Add by share code
               </h4>
               <div className="flex gap-2">
@@ -377,13 +377,13 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
                 </button>
               </div>
 
-              {lookupError && <p className="mt-2 text-[11px] text-coral">{lookupError}</p>}
+              {lookupError && <p className="mt-2 text-[0.6875rem] text-coral">{lookupError}</p>}
 
               {shared && (
                 <div className="mt-3 rounded-xl border border-sand/12 bg-slatebg/50 p-2.5">
                   <div className="mb-2 flex items-center gap-2">
                     <span className="truncate text-sm font-bold">{shared.name}</span>
-                    <span className="shrink-0 text-[11px] text-sand/40">by {shared.author}</span>
+                    <span className="shrink-0 text-[0.6875rem] text-sand/40">by {shared.author}</span>
                   </div>
                   <Swatches theme={shared.theme} />
                   <div className="mt-2.5 flex gap-2">
@@ -398,7 +398,7 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
                         onError: (e) => setLookupError(e.message),
                       })}
                       disabled={importPalette.isPending}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-coral px-3 py-2 text-xs font-bold text-white transition hover:brightness-110 disabled:opacity-40"
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-coral px-3 py-2 text-xs font-bold text-on-accent transition hover:brightness-110 disabled:opacity-40"
                     >
                       <DownloadIcon size={14} />
                       Import &amp; apply
@@ -414,7 +414,7 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
               )}
 
               {imported && (
-                <p className="mt-2 flex items-center gap-1.5 text-[11px] text-mint">
+                <p className="mt-2 flex items-center gap-1.5 text-[0.6875rem] text-mint">
                   <CheckIcon size={12} /> Added to your library and applied.
                 </p>
               )}
@@ -422,10 +422,10 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
 
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <h4 className="text-[11px] font-bold uppercase tracking-wide text-sand/50">
+                <h4 className="text-[0.6875rem] font-bold uppercase tracking-wide text-sand/50">
                   My palettes
                 </h4>
-                <span className="text-[11px] text-sand/35">
+                <span className="text-[0.6875rem] text-sand/35">
                   {palettes.data?.length ?? 0}/50
                 </span>
               </div>
@@ -487,11 +487,11 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
                     }`}
                     style={{ backgroundImage: preview, backgroundColor: 'var(--color-slatebg)', backgroundSize: 'cover' }}
                   >
-                    <span className="absolute inset-x-0 bottom-0 bg-black/45 px-2 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
+                    <span className="absolute inset-x-0 bottom-0 bg-black/45 px-2 py-1 text-[0.6875rem] font-semibold text-white backdrop-blur-sm">
                       {b.label}
                     </span>
                     {active && (
-                      <span className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded-full bg-coral text-white">
+                      <span className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded-full bg-coral text-on-accent">
                         <CheckIcon size={12} />
                       </span>
                     )}
@@ -512,7 +512,7 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
                   className="min-w-0 flex-1 rounded-lg border border-sand/12 bg-slatebg/60 px-3 py-2 text-sm outline-none focus:border-coral/50"
                 />
                 <button
-                  className="rounded-lg bg-coral px-3 py-2 text-sm font-bold text-white disabled:opacity-50"
+                  className="rounded-lg bg-coral px-3 py-2 text-sm font-bold text-on-accent disabled:opacity-50"
                   disabled={!url.trim().startsWith('http')}
                   onClick={() => setBackground(`url:${url.trim()}`)}
                 >
@@ -541,14 +541,14 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
                 <ImageIcon size={16} className="mr-2 inline" />
                 {bgIsUpload ? 'Uploaded image in use — replace' : 'Choose an image…'}
               </button>
-              <p className="mt-2 text-[11px] text-sand/40">
+              <p className="mt-2 text-[0.6875rem] text-sand/40">
                 Stored with your account. Max {(MAX_UPLOAD_BYTES / 1_000_000).toFixed(1)} MB.
               </p>
-              {uploadError && <p className="mt-2 text-[11px] text-coral">{uploadError}</p>}
+              {uploadError && <p className="mt-2 text-[0.6875rem] text-coral">{uploadError}</p>}
             </div>
 
             {bgIsUrl && (
-              <p className="truncate text-[11px] text-sand/45">Using image from {activeBg!.slice(4)}</p>
+              <p className="truncate text-[0.6875rem] text-sand/45">Using image from {activeBg!.slice(4)}</p>
             )}
 
             {activeBg && (
@@ -628,13 +628,13 @@ function PaletteCard({
           <button
             onClick={() => void copy()}
             title="Copy share link"
-            className="flex items-center gap-1 rounded-md bg-coral/15 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-coral transition hover:bg-coral/25"
+            className="flex items-center gap-1 rounded-md bg-coral/15 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold tracking-wider text-coral transition hover:bg-coral/25"
           >
             {copied ? <CheckIcon size={11} /> : <CopyIcon size={11} />}
             {palette.shareCode}
           </button>
         ) : (
-          <span className="text-[10px] uppercase tracking-wide text-sand/30">Private</span>
+          <span className="text-[0.625rem] uppercase tracking-wide text-sand/30">Private</span>
         )}
       </div>
 
@@ -643,7 +643,7 @@ function PaletteCard({
       <div className="mt-2.5 flex items-center gap-1.5">
         <button
           onClick={onApply}
-          className="flex-1 rounded-lg bg-coral px-2 py-1.5 text-[11px] font-bold text-white transition hover:brightness-110"
+          className="flex-1 rounded-lg bg-coral px-2 py-1.5 text-[0.6875rem] font-bold text-on-accent transition hover:brightness-110"
         >
           Apply
         </button>

@@ -4,7 +4,7 @@
  * CSS variables for colour, and is rendered from the `DailyPoint` series the
  * stats router returns.
  */
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import type { DailyPoint } from '@syncfocus/shared';
 import { formatMinutes } from '../lib/format';
 
@@ -47,7 +47,6 @@ export function BarChart({
   const slot = innerW / Math.max(1, data.length);
   const barW = Math.min(18, slot * 0.6);
   const t = TONE[tone]!;
-  const gid = useId();
 
   if (data.length === 0) return <Empty height={H} />;
 
@@ -56,13 +55,6 @@ export function BarChart({
   return (
     <div className="relative">
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: 'auto' }} role="img">
-        <defs>
-          <linearGradient id={`bar-${gid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={t.fill} />
-            <stop offset="100%" stopColor="transparent" />
-          </linearGradient>
-        </defs>
-
         {/* gridlines */}
         {[0, 0.5, 1].map((f) => (
           <line
@@ -99,7 +91,7 @@ export function BarChart({
                   width={barW}
                   height={Math.max(2, h)}
                   rx={Math.min(4, barW / 2)}
-                  fill={on ? t.stroke : `url(#bar-${gid})`}
+                  fill={on ? t.stroke : t.fill}
                   stroke={t.stroke}
                   strokeWidth={on ? 1.2 : 0.8}
                   pointerEvents="none"
@@ -176,7 +168,6 @@ export function AreaChart({
   const innerH = H - PADY * 2;
   const max = niceMax(data.map((d) => d.minutes));
   const t = TONE[tone]!;
-  const gid = useId();
 
   if (data.length < 2) return <Empty height={H} />;
 
@@ -191,12 +182,6 @@ export function AreaChart({
   return (
     <div className="relative">
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: 'auto' }} role="img">
-        <defs>
-          <linearGradient id={`area-${gid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={t.fill} />
-            <stop offset="100%" stopColor="transparent" />
-          </linearGradient>
-        </defs>
         {[0, 0.5, 1].map((f) => (
           <line
             key={f}
@@ -208,7 +193,7 @@ export function AreaChart({
             strokeWidth={1}
           />
         ))}
-        <path d={area} fill={`url(#area-${gid})`} />
+        <path d={area} fill={t.fill} />
         <path
           d={line}
           fill="none"
@@ -322,7 +307,7 @@ export function Ring({
       </svg>
       <div className="absolute text-center">
         <p className="text-xl font-extrabold tabular-nums">{label}</p>
-        {sub && <p className="text-[10px] font-semibold uppercase tracking-wide text-sand/45">{sub}</p>}
+        {sub && <p className="text-[0.625rem] font-semibold uppercase tracking-wide text-sand/45">{sub}</p>}
       </div>
     </div>
   );
@@ -351,11 +336,11 @@ export function ChartCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="glass rounded-3xl p-4 shadow-lg">
-      <header className="mb-3 flex items-start justify-between gap-3">
+    <section className="glass flex min-h-0 flex-col rounded-2xl p-2.5 shadow-lg">
+      <header className="mb-1.5 flex items-start justify-between gap-2">
         <div>
-          <h3 className="text-sm font-bold tracking-tight">{title}</h3>
-          {hint && <p className="mt-0.5 text-[11px] text-sand/45">{hint}</p>}
+          <h3 className="text-xs font-bold tracking-tight">{title}</h3>
+          {hint && <p className="mt-0.5 text-[0.625rem] text-sand/45">{hint}</p>}
         </div>
         {right}
       </header>

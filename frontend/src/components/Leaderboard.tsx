@@ -20,11 +20,11 @@ export function Leaderboard({
   const max = Math.max(1, ...(board.data?.map((r) => r.totalMinutes) ?? [1]));
 
   return (
-    <div className="mx-auto w-full max-w-3xl">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col overflow-hidden lg:max-w-4xl xl:max-w-5xl">
+      <div className="mb-3 flex shrink-0 flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Leaderboard</h1>
-          <p className="mt-1 text-sm text-sand/50">
+          <h1 className="text-xl font-extrabold tracking-tight">Leaderboard</h1>
+          <p className="mt-0.5 text-xs text-sand/50">
             Who's putting in the deep work — you're <span className="font-semibold text-sand/80">{myName}</span>.
           </p>
         </div>
@@ -50,39 +50,39 @@ export function Leaderboard({
         </div>
       </div>
 
-      <div className="glass overflow-hidden rounded-3xl shadow-xl">
-        {board.isLoading && <div className="p-10 text-center text-sm text-sand/40">Loading…</div>}
+      <div className="glass flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl shadow-xl">
+        {board.isLoading && <div className="p-6 text-center text-xs text-sand/40">Loading…</div>}
         {board.data?.length === 0 && (
-          <div className="p-10 text-center text-sm text-sand/45">
+          <div className="p-6 text-center text-xs text-sand/45">
             No focus sessions yet. Start a timer to appear here.
           </div>
         )}
 
-        <ul className="divide-y divide-sand/8">
+        <ul className="thin-scroll min-h-0 flex-1 divide-y divide-sand/8 overflow-y-auto">
           {board.data?.map((row) => (
             <li
               key={row.userId}
-              className={`flex items-center gap-4 px-5 py-3.5 transition ${
+              className={`flex items-center gap-3 px-3 py-2 transition lg:px-4 lg:py-2.5 ${
                 row.isMe ? 'bg-coral/8' : 'hover:bg-slatelight/30'
               }`}
             >
               <button
                 onClick={() => onOpenProfile(row.isMe ? undefined : row.userId)}
                 title={`View ${row.name}'s profile`}
-                className="flex min-w-0 flex-1 items-center gap-4 text-left"
+                className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
               >
-                <span className="w-7 text-center text-sm font-bold text-sand/60">
+                <span className="w-6 text-center text-xs font-bold text-sand/60">
                   {row.rank <= 3 ? MEDAL[row.rank - 1] : row.rank}
                 </span>
-                <Avatar name={row.name} image={row.image} size={40} className="rounded-full" />
+                <Avatar name={row.name} image={row.image} size={30} className="rounded-full" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <p className="truncate text-sm font-bold">
+                    <p className="truncate text-xs font-bold">
                       {row.name}
-                      {row.isMe && <span className="ml-1.5 text-[10px] font-semibold text-coral">YOU</span>}
+                      {row.isMe && <span className="ml-1.5 text-[0.625rem] font-semibold text-coral">YOU</span>}
                     </p>
                   </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-sand/10">
+                  <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-sand/10">
                     <div
                       className="h-full rounded-full bg-coral transition-all"
                       style={{ width: `${Math.max(3, (row.totalMinutes / max) * 100)}%` }}
@@ -94,8 +94,8 @@ export function Leaderboard({
                 onClick={() => onOpenProfile(row.isMe ? undefined : row.userId)}
                 className="shrink-0 text-right"
               >
-                <p className="text-sm font-extrabold tabular-nums">{formatMinutes(row.totalMinutes)}</p>
-                <p className="text-[11px] text-sand/40">
+                <p className="text-xs font-extrabold tabular-nums">{formatMinutes(row.totalMinutes)}</p>
+                <p className="text-[0.625rem] text-sand/40">
                   {row.totalSessions} session{row.totalSessions === 1 ? '' : 's'}
                 </p>
               </button>
@@ -117,12 +117,12 @@ function Segmented({
   onChange: (v: string) => void;
 }) {
   return (
-    <div className="flex items-center gap-1 rounded-xl bg-slatebg/60 p-1">
+    <div className="flex items-center gap-0.5 rounded-xl bg-slatebg/60 p-0.5">
       {options.map((o) => (
         <button
           key={o.v}
           onClick={() => onChange(o.v)}
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+          className={`rounded-lg px-2.5 py-1 text-[0.6875rem] font-semibold transition ${
             value === o.v ? 'bg-slatelight text-sand' : 'text-sand/50 hover:text-sand/80'
           }`}
         >

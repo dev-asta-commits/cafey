@@ -1,7 +1,7 @@
 /**
  * End-to-end acceptance test (PLAN.md §9 / M6).
  *
- * Boots the real API process (HTTP + WebSocket), then drives it with the same
+ * Boots the real API process (HTTP + SSE), then drives it with the same
  * tRPC client stack the browser uses — over the wire, with real session
  * cookies. Covers the full MVP loop:
  *
@@ -11,7 +11,7 @@
  *
  * Run:  bun run e2e      (from backend/)
  */
-import { createTRPCClient, httpBatchLink, splitLink, wsLink, createWSClient } from '@trpc/client';
+import { createTRPCClient, httpBatchLink, httpSubscriptionLink, splitLink } from '@trpc/client';
 import { eq } from 'drizzle-orm';
 import type { AppRouter } from '../src/trpc/router';
 import { getDb } from '../src/db';
@@ -19,7 +19,6 @@ import { user } from '../src/db/schema';
 import type { ChatEvent, RoomClock } from '@syncfocus/shared';
 
 const API = 'http://localhost:3000';
-const WS = 'ws://localhost:3001';
 
 let failures = 0;
 function check(label: string, cond: boolean) {
@@ -57,13 +56,96 @@ async function signUp(name: string) {
   return { cookie, name };
 }
 
+/**
+ * Bun has no global EventSource; this minimal fetch-based implementation lets
+ * the e2e script exercise the same SSE link as the browser.
+ */
+class FetchEventSource {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSED = 2;
+  readyState = 0;
+  readonly CONNECTING = 0;
+  readonly OPEN = 1;
+  readonly CLOSED = 2;
+  private readonly listeners = new Map<string, Set<(event: any) => void>>();
+  private readonly abort = new AbortController();
+
+  constructor(url: string, init?: RequestInit) {
+    const headers = new Headers(init?.headers);
+    headers.set('accept', 'text/event-stream');
+    void fetch(url, { ...init, headers, signal: this.abort.signal }).then(async (res) => {
+      if (!res.ok || !res.body) {
+        this.readyState = 2;
+        this.emit('error', { type: 'error', message: `SSE ${res.status}` });
+        return;
+      }
+      this.readyState = 1;
+      this.emit('open', { type: 'open' });
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        for (;;) {
+          const split = buffer.search(/\r?\n\r?\n/);
+          if (split < 0) break;
+          const raw = buffer.slice(0, split);
+          buffer = buffer.slice(split).replace(/^\r?\n\r?\n/, '');
+          this.dispatch(raw);
+        }
+      }
+      this.readyState = 2;
+    }).catch((err) => {
+      if (this.abort.signal.aborted) return;
+      this.readyState = 2;
+      this.emit('error', { type: 'error', error: err });
+    });
+  }
+
+  private emit(type: string, event: any) {
+    for (const fn of this.listeners.get(type) ?? []) fn(event);
+  }
+
+  private dispatch(raw: string) {
+    let type = 'message';
+    const data: string[] = [];
+    for (const line of raw.split(/\r?\n/)) {
+      if (line.startsWith('event:')) type = line.slice(6).trim();
+      else if (line.startsWith('data:')) data.push(line.slice(5).trimStart());
+    }
+    if (!data.length) return;
+    this.emit(type, { type, data: data.join('\n') });
+  }
+
+  addEventListener(type: string, listener: (event: any) => void) {
+    const set = this.listeners.get(type) ?? new Set();
+    set.add(listener);
+    this.listeners.set(type, set);
+  }
+
+  removeEventListener(type: string, listener: (event: any) => void) {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  close() {
+    this.readyState = 2;
+    this.abort.abort();
+  }
+}
+
 function makeClient(cookie: string) {
-  const ws = createWSClient({ url: WS, connectionParams: { cookie } });
   return createTRPCClient<AppRouter>({
     links: [
       splitLink({
         condition: (op) => op.type === 'subscription',
-        true: wsLink({ client: ws }),
+        true: httpSubscriptionLink({
+          url: `${API}/trpc`,
+          connectionParams: { cookie },
+          EventSource: FetchEventSource as unknown as typeof EventSource,
+        }),
         false: httpBatchLink({ url: `${API}/trpc`, headers: { cookie } }),
       }),
     ],
@@ -119,7 +201,7 @@ async function main() {
   const joined = await b.room.join.mutate({ code: room.code });
   check('second user joined by code', joined?.roomId === room.roomId);
 
-  console.log('\n▸ live subscription (WebSocket)');
+  console.log('\n▸ live subscription (HTTP SSE)');
   const states: RoomClock[] = [];
   const messages: ChatEvent[] = [];
   b.room.onState.subscribe(

@@ -37,14 +37,8 @@ export function LogoMark({ size = 32, className }: { size?: number; className?: 
       fill="none"
       className={className}
       role="img"
-      aria-label="SyncFocus"
+      aria-label="Cafey"
     >
-      <defs>
-        <linearGradient id="sf-logo-ring" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="var(--color-coral)" />
-          <stop offset="100%" stopColor="var(--color-cobalt)" />
-        </linearGradient>
-      </defs>
       <rect
         x="1.25"
         y="1.25"
@@ -60,7 +54,7 @@ export function LogoMark({ size = 32, className }: { size?: number; className?: 
         cx="20"
         cy="20"
         r="10.5"
-        stroke="url(#sf-logo-ring)"
+        stroke="var(--color-coral)"
         strokeWidth="2.6"
         strokeLinecap="round"
         strokeDasharray="49 17"
@@ -88,7 +82,7 @@ export function Logo({ size = 32, showWordmark = true }: { size?: number; showWo
       <LogoMark size={size} />
       {showWordmark && (
         <span className="text-[1.05em] font-extrabold leading-none tracking-tight text-sand">
-          SyncFocus
+          Cafey
         </span>
       )}
     </span>

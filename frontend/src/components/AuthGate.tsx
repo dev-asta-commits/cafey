@@ -40,7 +40,7 @@ export function AuthGate() {
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = 'SyncFocus · Sign in';
+    document.title = 'Cafey · Sign in';
   }, []);
 
   async function afterAuth() {
@@ -130,27 +130,27 @@ export function AuthGate() {
   }
 
   return (
-    <div className="min-h-full grid place-items-center px-5 py-10">
+    <div className="grid h-full place-items-center overflow-hidden px-4 py-3">
       <div className="w-full max-w-md animate-rise">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl border border-sand/15 bg-slatedark/70">
+        <div className="mb-3 text-center">
+          <div className="mx-auto mb-2 grid h-11 w-11 place-items-center rounded-2xl border border-sand/15 bg-slatedark/70">
             <LogoMark />
           </div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-sand">SyncFocus</h1>
-          <p className="mt-2 text-sm text-sand/55">
+          <h1 className="text-2xl font-extrabold tracking-tight text-sand">Cafey</h1>
+          <p className="mt-1 text-xs text-sand/55">
             Focus together. Start a room, invite friends, stay accountable.
           </p>
         </div>
 
-        <div className="glass rounded-3xl p-6 shadow-2xl">
+        <div className="glass rounded-2xl p-4 shadow-xl">
           {pendingEmail ? (
-            <div className="space-y-4 text-center">
-              <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-coral/15 text-coral">
+            <div className="space-y-2.5 text-center">
+              <div className="mx-auto grid h-9 w-9 place-items-center rounded-2xl bg-coral/15 text-coral">
                 <MailIcon />
               </div>
               <div>
-                <h2 className="text-lg font-bold text-sand">Check your email</h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-sand/55">
+                <h2 className="text-base font-bold text-sand">Check your email</h2>
+                <p className="mt-1 text-xs leading-relaxed text-sand/55">
                   We sent a verification link to{' '}
                   <span className="font-semibold text-sand/85">{pendingEmail}</span>. Click the
                   link to activate your account.
@@ -160,7 +160,7 @@ export function AuthGate() {
                 type="button"
                 onClick={() => void resendVerification(pendingEmail)}
                 disabled={busy}
-                className="btn-primary"
+                className="btn-primary !py-2 text-sm"
               >
                 {busy ? 'Sending…' : 'Resend verification email'}
               </button>
@@ -180,22 +180,22 @@ export function AuthGate() {
           ) : (
             <>
               {socialProviders.length > 0 && (
-                <div className="mb-5 space-y-2">
+                <div className="mb-3 space-y-1.5">
                   {socialProviders.map((provider) => (
                     <button
                       key={provider}
                       type="button"
                       onClick={() => void handleSocial(provider)}
                       disabled={busy}
-                      className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-sand/15 bg-slatebg/50 px-4 py-2.5 text-sm font-semibold text-sand transition hover:border-sand/30 hover:bg-slatebg/80 disabled:opacity-50"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-sand/15 bg-slatebg/50 px-3 py-2 text-xs font-semibold text-sand transition hover:border-sand/30 hover:bg-slatebg/80 disabled:opacity-50"
                     >
                       {provider === 'google' ? <GoogleMark /> : <GitHubMark />}
                       Continue with {PROVIDER_LABEL[provider]}
                     </button>
                   ))}
-                  <div className="flex items-center gap-3 py-1">
+                  <div className="flex items-center gap-2 py-0.5">
                     <span className="h-px flex-1 bg-sand/10" />
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-sand/35">
+                    <span className="text-[0.6875rem] font-semibold uppercase tracking-wide text-sand/35">
                       or
                     </span>
                     <span className="h-px flex-1 bg-sand/10" />
@@ -203,12 +203,12 @@ export function AuthGate() {
                 </div>
               )}
 
-              <div className="mb-5 grid grid-cols-3 gap-1 rounded-xl bg-slatebg/60 p-1">
+              <div className="mb-2.5 grid grid-cols-3 gap-1 rounded-xl bg-slatebg/60 p-0.5">
                 {MODES.map((m) => (
                   <button
                     key={m.value}
                     onClick={() => switchMode(m.value)}
-                    className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                    className={`rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
                       mode === m.value
                         ? 'bg-slatelight text-sand'
                         : 'text-sand/50 hover:text-sand/80'
@@ -220,7 +220,7 @@ export function AuthGate() {
               </div>
 
               {mode === 'guest' ? (
-                <form onSubmit={handleGuest} className="space-y-4">
+                <form onSubmit={handleGuest} className="space-y-2.5">
                   <Field
                     label="Display name"
                     value={name}
@@ -228,15 +228,15 @@ export function AuthGate() {
                     placeholder="e.g. Ada"
                     autoFocus
                   />
-                  <button type="submit" disabled={busy || !name.trim()} className="btn-primary">
-                    {busy ? 'Starting…' : 'Enter SyncFocus'}
+                  <button type="submit" disabled={busy || !name.trim()} className="btn-primary !py-2 text-sm">
+                    {busy ? 'Starting…' : 'Enter Cafey'}
                   </button>
-                  <p className="text-center text-xs text-sand/40">
+                  <p className="text-center text-[0.6875rem] text-sand/40">
                     No email needed — a throwaway account is created for you.
                   </p>
                 </form>
               ) : mode === 'signin' ? (
-                <form onSubmit={handleSignIn} className="space-y-4">
+                <form onSubmit={handleSignIn} className="space-y-2.5">
                   <Field
                     label="Email"
                     type="email"
@@ -254,13 +254,13 @@ export function AuthGate() {
                   <button
                     type="submit"
                     disabled={busy || !email || !password}
-                    className="btn-primary"
+                    className="btn-primary !py-2 text-sm"
                   >
                     {busy ? 'Signing in…' : 'Sign in'}
                   </button>
                 </form>
               ) : (
-                <form onSubmit={handleSignUp} className="space-y-4">
+                <form onSubmit={handleSignUp} className="space-y-2.5">
                   <Field
                     label="Name"
                     value={signupName}
@@ -285,11 +285,11 @@ export function AuthGate() {
                   <button
                     type="submit"
                     disabled={busy || !signupName.trim() || !email || !password}
-                    className="btn-primary"
+                    className="btn-primary !py-2 text-sm"
                   >
                     {busy ? 'Creating account…' : 'Create account'}
                   </button>
-                  <p className="text-center text-xs text-sand/40">
+                  <p className="text-center text-[0.6875rem] text-sand/40">
                     We'll email you a verification link to activate your account.
                   </p>
                 </form>
@@ -298,20 +298,20 @@ export function AuthGate() {
           )}
 
           {notice && (
-            <p className="mt-4 rounded-lg border border-mint/30 bg-mint/10 px-3 py-2 text-sm text-mint">
+            <p className="mt-2.5 rounded-lg border border-mint/30 bg-mint/10 px-3 py-1.5 text-xs text-mint">
               {notice}
             </p>
           )}
 
           {error && (
-            <div className="mt-4 rounded-lg border border-coral/30 bg-coral/10 px-3 py-2 text-sm text-coral">
+            <div className="mt-2.5 rounded-lg border border-coral/30 bg-coral/10 px-3 py-1.5 text-xs text-coral">
               <p>{error}</p>
               {unverifiedEmail && (
                 <button
                   type="button"
                   onClick={() => void resendVerification(unverifiedEmail)}
                   disabled={busy}
-                  className="mt-2 font-semibold underline underline-offset-2 transition hover:brightness-110 disabled:opacity-50"
+                  className="mt-1.5 font-semibold underline underline-offset-2 transition hover:brightness-110 disabled:opacity-50"
                 >
                   {busy ? 'Sending…' : 'Resend verification email'}
                 </button>
@@ -320,7 +320,7 @@ export function AuthGate() {
           )}
         </div>
 
-        <p className="mt-6 text-center text-xs text-sand/35">
+        <p className="mt-2.5 text-center text-[0.625rem] text-sand/35">
           Demo build · data stored locally in an embedded database
         </p>
       </div>
@@ -345,7 +345,7 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-sand/45">
+      <span className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wide text-sand/45">
         {label}
       </span>
       <input
@@ -354,7 +354,7 @@ function Field({
         autoFocus={autoFocus}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-xl border border-sand/12 bg-slatebg/60 px-4 py-2.5 text-sand placeholder:text-sand/30 outline-none transition focus:border-coral/60 focus:ring-2 focus:ring-coral/25"
+        className="w-full rounded-xl border border-sand/12 bg-slatebg/60 px-3 py-1.5 text-sm text-sand placeholder:text-sand/30 outline-none transition focus:border-coral/60 focus:ring-2 focus:ring-coral/25"
       />
     </label>
   );

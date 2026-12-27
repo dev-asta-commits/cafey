@@ -6,6 +6,8 @@
   --color-coral: #f85931;
   --color-sand: #e8d5b7;
   --color-cobalt: #2575fc;
+  --color-on-accent: #ffffff;
+  --color-on-cobalt: #ffffff;
   --color-slatebg: #373b44;
   --color-slatedark: #2c2f37;
   --color-slatelight: #424752;
@@ -27,10 +29,7 @@
   --sf-line: rgba(232, 213, 183, 0.12);
   --sf-line-soft: rgba(232, 213, 183, 0.08);
   --sf-shadow: rgba(0, 0, 0, 0.55);
-  --sf-page:
-    radial-gradient(900px 600px at 12% -8%, rgba(37, 117, 252, 0.16), transparent 60%),
-    radial-gradient(760px 520px at 96% 4%, rgba(248, 89, 49, 0.14), transparent 58%),
-    radial-gradient(700px 700px at 50% 118%, rgba(167, 219, 216, 0.1), transparent 60%);
+  --sf-page: none;
   color-scheme: dark;
 }
 
@@ -39,6 +38,14 @@
   body,
   #root {
     height: 100%;
+    overflow: hidden;
+  }
+
+  /* Desktop gets a slightly larger scale; phone sizing stays as-is. */
+  @media (min-width: 1024px) {
+    html {
+      font-size: 112.5%;
+    }
   }
 
   body {
@@ -52,11 +59,12 @@
     color: var(--color-sand);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
   }
 
   /*
-   * Uploaded/preset backdrops can be busy — a soft veil keeps foreground
-   * text legible without hiding the image.
+   * Uploaded/wallpaper backdrops can be busy — a solid soft veil keeps
+   * foreground text legible without hiding the image.
    */
   html[data-bg='image'] body::before {
     content: '';
@@ -98,7 +106,7 @@
     background: var(--color-coral);
     padding: 0.625rem 1rem;
     font-weight: 700;
-    color: #fff;
+    color: var(--color-on-accent);
     transition: filter 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
   }
   .btn-primary:hover {
@@ -160,6 +168,28 @@
   }
   .thin-scroll::-webkit-scrollbar-track {
     background: transparent;
+  }
+
+  .avatar {
+    width: var(--avatar-size);
+    height: var(--avatar-size);
+  }
+
+  .timer-ring {
+    width: var(--timer-ring-size);
+    height: var(--timer-ring-size);
+  }
+
+  @media (min-width: 1024px) {
+    .avatar {
+      width: calc(var(--avatar-size) * 1.125);
+      height: calc(var(--avatar-size) * 1.125);
+    }
+
+    .timer-ring {
+      width: clamp(240px, 36vh, 320px);
+      height: clamp(240px, 36vh, 320px);
+    }
   }
 }
 

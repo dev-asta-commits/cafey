@@ -1,0 +1,50 @@
+name = "cafey"
+main = "src/worker.ts"
+compatibility_date = "2025-11-01"
+compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
+
+# The Worker serves the built Vite app and handles API routes itself.
+# Build the frontend first: `bun run --cwd frontend build`.
+[assets]
+directory = "../frontend/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = [
+  "/api/*",
+  "/api",
+  "/trpc/*",
+  "/trpc",
+  "/health",
+  "/ready",
+  "/metrics",
+]
+
+[vars]
+NODE_ENV = "production"
+FRONTEND_URL = "https://cafey.dev-asta.workers.dev"
+BETTER_AUTH_URL = "https://cafey.dev-asta.workers.dev"
+
+
+# Set secrets with: bunx wrangler secret put BETTER_AUTH_SECRET --cwd backend
+# Optionally set METRICS_TOKEN to expose /metrics with "Authorization: Bearer <token>".
+
+# Postgres via Cloudflare Hyperdrive. Create one with:
+#   bunx wrangler hyperdrive create cafey-db --connection-string="postgres://..."
+# then paste its id here.
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "af2933383c954be0af800443e422b974"
+
+# One Durable Object per room fans out presence/state/chat SSE events across
+# Worker isolates. SQLite-backed for the Workers free plan.
+[[durable_objects.bindings]]
+name = "ROOM_HUB"
+class_name = "RoomHubDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomHubDO"]
+
+# Hourly expired-guest purge.
+[triggers]
+crons = ["0 * * * *"]

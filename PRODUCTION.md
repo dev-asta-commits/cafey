@@ -1,12 +1,14 @@
-# SyncFocus — Production Plan
+# Cafey — Production Plan
 
-Status: **IN PROGRESS — application hardening complete on `release/0.1.0`; deployment-side items remain manual.**
+Status: **IN PROGRESS — application hardening complete on `release/0.1.0`; Cloudflare Workers deployment implemented in code; account/domain provisioning remains manual.**
 
 Completed in code (commits after baseline `840166b`): config guard + secure cookies +
 backdoor removal (`e2a8517`), observability + resilience (`b177056`), security hardening
 (`ae9efea`), zod security upgrade (`66765f8`), production bundle `NODE_ENV` fix
-(`73ab532`), Docker artifact (`0fa3cec`), CI (`4678f72`), migration sync (`e266126`),
-runbook/deploy examples/privacy draft/ops scripts (this commit).
+(`73ab532`), production build (`0fa3cec`), CI (`4678f72`), migration sync (`e266126`),
+runbook/privacy draft/ops scripts, and Cloudflare Workers deployment (Worker entry,
+Durable Object room hub, SSE subscriptions, Hyperdrive Postgres, static assets, Cron
+Trigger guest purge, Wrangler config).
 
 Scope: take the working MVP (`PLAN.md`) from a single-machine dev setup
 (embedded PGlite, `localhost`, `Secure=false` cookies) to a deployable,
@@ -27,58 +29,65 @@ Legend used throughout:
 
 Verified from the working tree at the time of writing:
 
-- **Runtime:** Bun workspace (`bun.lock` present), npm workspaces `shared`,
-  `backend`, `frontend` (`package.json`).
-- **Backend:** Bun HTTP server on `API_PORT=3000` + a separate `ws` server on
-  `WS_PORT=3001` (`backend/src/index.ts:51`, `:83`). tRPC v11 + BetterAuth.
+- **Runtime:** Bun workspace (`bun.lock` present) for local dev/tooling; the
+  production runtime is a **Cloudflare Worker** (`backend/src/worker.ts`,
+  `backend/wrangler.toml`) serving Vite assets and API routes on one origin.
+- **Backend:** Bun HTTP server on `API_PORT=3000` for local dev (`backend/src/index.ts`);
+  production uses the Worker fetch handler + `/trpc` SSE subscriptions. tRPC v11 +
+  BetterAuth.
 - **Database:** dual-driver — embedded **PGlite** when `DATABASE_URL` is empty
-  (`backend/src/db/index.ts:22`, data in `backend/.data/pgdata`), otherwise a
-  `pg` `Pool` (`:31`). Migrations auto-apply at boot (`:41`).
+  (local dev, data in `backend/.data/pgdata`), otherwise Postgres via `pg`
+  (`backend/src/db/postgres.ts`). In production the Worker uses a Hyperdrive binding
+  and request-scoped pools; migrations run with `bun run --cwd backend db:migrate`.
+  Local Bun boot still auto-applies migrations when `DB_MIGRATE_ON_BOOT=true`.
 - **Migrations:** `backend/drizzle/0000_careless_mongu.sql`,
   `0001_careful_nuke.sql`, `0002_palette_and_zen.sql` + `meta/`.
 - **Auth:** BetterAuth email/password (`backend/src/auth.ts:25`), session 30d,
   `updateAge` 24h (`:27`), cookie `sameSite:'lax', secure:false` (`:31`).
   Guest accounts are ordinary users with a `guest_*@syncfocus.local` email.
-- **Guest lifecycle:** 30-day TTL, reaper started at boot and hourly
-  (`backend/src/index.ts:48` → `backend/src/guests.ts`).
+- **Guest lifecycle:** 30-day TTL; local Bun starts the hourly reaper at boot
+  (`backend/src/guest-reaper.ts`), production uses the Worker Cron Trigger
+  (`scheduled()` in `backend/src/worker.ts`), both advisory-locked in
+  `backend/src/guests.ts`.
 - **Frontend:** React 19 + Vite 6 + Tailwind 4 SPA. **Strictly same-origin** —
   `createAuthClient({})` (`frontend/src/auth-client.ts:10`) and relative
   `/api` + `/trpc` calls. No `VITE_*` reference exists anywhere in
-  `frontend/src` or `backend/src`; `VITE_API_URL`/`VITE_WS_URL` are consumed
-  **only** by the Vite *dev* proxy (`frontend/vite.config.ts:6-7`).
+  `frontend/src` or `backend/src`; `VITE_API_URL` is consumed **only** by the Vite
+  *dev* proxy (`frontend/vite.config.ts:6`). Subscriptions use SSE through
+  `httpSubscriptionLink` (`frontend/src/main.tsx`).
 - **Tests:** `bun test` → 40 backend + 5 frontend tests; `bun run e2e`
   (`backend/scripts/e2e.ts`); `bun run verify:tweaks`, `verify:palettes`.
-- **Absent:** no `Dockerfile`, no `.dockerignore`, no CI config, no structured
-  logging/metrics, no rate limiting, no backups.
+- **Absent:** no CI config, no structured logging/metrics, no rate limiting,
+  no backups.
 
 ---
 
 ## 2. Target production topology
 
 ```
-              ┌──────────────────────────────────────────┐
-  Internet ──▶│  TLS terminator / reverse proxy          │
-              │  (Caddy | nginx | platform LB)           │
-              │                                          │
-              │  /            → static SPA dist/         │
-              │  /api/auth/*  → 127.0.0.1:3000           │
-              │  /trpc*       → 127.0.0.1:3000           │
-              │  /health      → 127.0.0.1:3000           │
-              │  /ws          → 127.0.0.1:3001  (Upgrade)│
-              └──────────────────────────────────────────┘
-                              │
-                    ┌─────────┴─────────┐
-                    ▼                   ▼
-            ┌───────────────┐   ┌────────────────┐
-            │ bun backend   │──▶│ Managed        │
-            │ (1..N)        │   │ Postgres       │
-            └───────────────┘   └────────────────┘
+                         ┌──────────────────────────────────────────────┐
+  Internet ─────────────▶│ Cloudflare edge (TLS, WAF, rate limiting)    │
+                         │                                              │
+                         │ Worker `cafey` (backend/src/worker.ts)       │
+                         │   /, /assets/* → frontend/dist static assets │
+                         │   /api/auth/*  → BetterAuth                  │
+                         │   /trpc*       → tRPC HTTP + SSE             │
+                         │   /health, /ready, /metrics                  │
+                         └───────────────┬──────────────────────────────┘
+                                         │
+                 ┌───────────────────────┼───────────────────────┐
+                 ▼                       ▼                       ▼
+      ┌──────────────────┐   ┌────────────────────┐   ┌────────────────────┐
+      │ RoomHubDO        │   │ Hyperdrive →       │   │ Cron Trigger       │
+      │ (1 per room, SSE)│   │ Managed Postgres   │   │ hourly guest purge │
+      └──────────────────┘   └────────────────────┘   └────────────────────┘
 ```
 
 **Single public origin is mandatory, not cosmetic.** The SPA hard-codes
 same-origin paths, so the API and the static site must be reachable under one
-hostname; otherwise every auth/tRPC call 404s. `WS_PORT` must also be published
-behind the same host under `/ws`.
+hostname; otherwise every auth/tRPC call 404s. Live subscriptions use SSE
+(`httpSubscriptionLink`) fanned out by one Durable Object per room; there is no
+dedicated realtime port or reverse-proxy config to manage.
 
 ---
 
@@ -128,9 +137,13 @@ Application-side (done):
 Deployment-side (manual, before Phase 7):
 - [ ] Set a real `BETTER_AUTH_SECRET` from the secret store (`openssl rand -base64 32`).
 - [ ] Set `BETTER_AUTH_URL` and `FRONTEND_URL` to the public HTTPS origin.
-- [ ] Set `DATABASE_URL` to managed Postgres (`sslmode=require`).
-- [ ] Set `API_PORT`/`WS_PORT` matching the proxy; keep bound to loopback.
-- [ ] Store secrets in the platform secret manager, not a committed file or image layer.
+- [ ] Set `DATABASE_URL` to managed Postgres (`sslmode=require`) and create a
+      Cloudflare Hyperdrive config pointing at it; paste the Hyperdrive id into
+      `backend/wrangler.toml`.
+- [ ] Configure `BETTER_AUTH_URL` and `FRONTEND_URL` in `backend/wrangler.toml`
+      vars to the public Worker/custom-domain HTTPS origin.
+- [ ] Store secrets (`BETTER_AUTH_SECRET`, optional `METRICS_TOKEN`, SMTP/OAuth)
+      in Cloudflare Worker secrets, not a committed file or build artifact.
 ---
 
 ## 5. Phase 2 — Required application changes
@@ -140,47 +153,58 @@ Deployment-side (manual, before Phase 7):
 - [x] `BLOCKER` **Fail-fast config validation** — `backend/src/env-guard.ts`, wired at boot.
 - [x] `BLOCKER` **Dev backdoor** — `signInAs()` removed from `frontend/src/auth-client.ts`.
 - [x] `GAP` **Readiness probe** — `GET /ready` pings DB with 2s timeout → 200 / 503;
-      `/health` stays liveness (`backend/src/index.ts`).
+      `/health` stays liveness (`backend/src/http.ts`).
 - [x] `GAP` **Structured logging** — JSON logger `backend/src/log.ts` with level, ts,
       request id, route, status, latency, user id, secret redaction.
-- [x] `GAP` **Graceful shutdown** — `shutdown(signal, exitCode)` drains HTTP, closes WS
-      with 1001, closes DB pool, force-exit timer 10s; `unhandledRejection` reported,
-      `uncaughtException` reported + exit 1.
-- [x] `GAP` **Migration concurrency** — boot migrations take Postgres advisory lock
+- [x] `GAP` **Graceful shutdown** — local Bun `shutdown(signal, exitCode)` drains HTTP,
+      closes SSE/HTTP connections, closes DB pool, force-exit timer 10s;
+      `unhandledRejection` reported, `uncaughtException` reported + exit 1. Cloudflare
+      Workers replace the process lifecycle.
+- [x] `GAP` **Migration concurrency** — local boot migrations take Postgres advisory lock
       (`MIGRATION_LOCK_ID = 7_726_241_350`) in `backend/src/db/index.ts`;
-      `DB_MIGRATE_ON_BOOT=false` supported for one-shot migration jobs.
+      production runs `bun run --cwd backend db:migrate` as a release job and the
+      Worker forces `DB_MIGRATE_ON_BOOT=false`.
 - [x] `GAP` **Reaper concurrency** — `tryWithAdvisoryLock(REAPER_LOCK_ID, ...)` in
-      `backend/src/guests.ts`; runs hourly, only when `GUEST_REAPER=true`.
+      `backend/src/guests.ts`; local Bun runs hourly when `GUEST_REAPER=true`,
+      production runs via the Worker Cron Trigger (`scheduled()`).
 - [x] `GAP` **Error reporting** — pluggable `ErrorReporter` in
       `backend/src/error-report.ts`, wired into tRPC `INTERNAL_SERVER_ERROR` and
       process handlers; swap in Sentry via `setErrorReporter` (vendor decision pending).
 - [x] `GAP` **Observability instrumentation** — Prometheus registry
-      `backend/src/metrics.ts` (HTTP, tRPC, WS, signups, rooms, timer transitions,
-      messages, guest purges, rate limits); exposed at `/metrics` (loopback-only).
+      `backend/src/metrics.ts` (HTTP, tRPC, live subscriptions, signups, rooms,
+      timer transitions, messages, guest purges, rate limits); exposed at `/metrics`
+      (optional `METRICS_TOKEN` bearer protection in production; per-isolate).
 - [ ] `GAP` `requireEmailVerification: false` (`backend/src/auth.ts`) — **decision pending**
       for non-guest signups (currently accepted; SMTP verification optional).
 - [x] `DEFER` Password reset / account recovery — still deferred post-launch.
 ---
 
-## 6. Phase 3 — Infrastructure & reverse proxy
+## 6. Phase 3 — Infrastructure & Cloudflare Workers
 
 Provided in repo:
-- [x] Reverse-proxy config templates: `deploy/Caddyfile` and `deploy/nginx.conf`
-      (TLS/HSTS, static SPA with fallback, `/api` + `/trpc` + `/health` + `/ready`
-      to `127.0.0.1:3000`, `/ws` upgrade to `127.0.0.1:3001` with long timeout,
-      `/metrics` not exposed publicly, cache headers for hashed assets, `no-cache`
-      for `index.html`, 16 MB body limit).
-- [x] Compose example: `deploy/docker-compose.yml` (loopback-published ports,
-      non-root image, healthcheck, log rotation).
-- [x] CORS is restricted to the configured origin(s) (`backend/src/index.ts`);
+- [x] Cloudflare Worker config `backend/wrangler.toml` and entry
+      `backend/src/worker.ts`: static asset binding for `frontend/dist` with SPA
+      fallback, `run_worker_first` for API routes, `ROOM_HUB` Durable Object
+      binding (`RoomHubDO`), `HYPERDRIVE` binding for Postgres, `NODE_ENV` +
+      origin vars, and an hourly Cron Trigger for guest purge.
+- [x] Durable Object room hub `backend/src/cloudflare/room-hub.ts` fanning out
+      room state/presence/chat events as SSE across Worker isolates.
+- [x] Worker request path creates/closes a request-scoped Postgres pool, resolves
+      client IP from `cf-connecting-ip`, and serves `/metrics` only with
+      `METRICS_TOKEN` in production.
+- [x] CORS is restricted to the configured origin(s) (`backend/src/http.ts`);
       cross-site state-changing requests rejected (`isCrossSiteRequest`).
+- [x] Removed legacy container and reverse-proxy deployment implementations.
 
 Manual provisioning:
-- [ ] Provision host/container platform and DNS.
-- [ ] Obtain/attach TLS certificates for the public origin.
-- [ ] Run the proxy from `deploy/` and confirm no public exposure of `3000`/`3001`.
-- [ ] Decide replica count: launch with **one instance** (rooms are in-process,
-      PRODUCTION.md R6).
+- [ ] Provision a Cloudflare account, domain/DNS, and Worker environment.
+- [ ] Provision managed Postgres and create a Hyperdrive config; paste its id into
+      `backend/wrangler.toml`.
+- [ ] Configure `FRONTEND_URL` / `BETTER_AUTH_URL` vars and Worker secrets
+      (`BETTER_AUTH_SECRET`, optional `METRICS_TOKEN`/SMTP/OAuth).
+- [ ] Optional: configure Cloudflare WAF/rate-limiting rules for auth/guest abuse.
+- [ ] Launch with the Durable Object hub (multiple Worker isolates are safe);
+      monitor Durable Object duration/cost (SSE streams use DO duration).
 ---
 
 ## 7. Phase 4 — Database
@@ -190,14 +214,16 @@ Verified in repo:
       (`user_pref.zen` default) → added `backend/drizzle/0003_groovy_power_pack.sql`.
 - [x] `0001_careful_nuke.sql` reviewed — only creates `user_pref` + FK; no destructive
       statements despite the name.
-- [x] All migrations applied cleanly to a fresh Postgres 16 container during the
-      Docker smoke test (`/ready` returned `{"ok":true,"db":"ok"}`; boot logged
+- [x] All migrations applied cleanly to a fresh Postgres 16 database during the
+      production smoke test (`/ready` returned `{"ok":true,"db":"ok"}`; boot logged
       `db migrations` + `boot: db + auth ready`).
-- [x] Boot migration mechanism: advisory-locked, idempotent across replicas;
-      `DB_MIGRATE_ON_BOOT=false` for one-shot migration jobs.
-- [x] Pool sizing env `DB_POOL_MAX` (default 10), 10s connect timeout, 30s idle
-      timeout, pool error listener; TLS via `sslmode=require` in the URL.
-- [x] Restore rehearsal procedure documented (`RUNBOOK.md` §7).
+- [x] Migration mechanism: `bun run --cwd backend db:migrate` for production
+      release jobs; local Bun boot migrations are advisory-locked and idempotent;
+      the Cloudflare Worker forces `DB_MIGRATE_ON_BOOT=false`.
+- [x] Pool sizing env `DB_POOL_MAX` (default 10) for local Bun; Worker uses a
+      request-scoped pool of 2 with 10s connect timeout and 5s idle timeout; TLS via
+      `sslmode=require` in the Hyperdrive/Postgres URL.
+- [x] Restore rehearsal procedure documented (`RUNBOOK.md` §6).
 
 Manual provisioning:
 - [ ] Provision managed Postgres; dedicated least-privilege role/database.
@@ -209,20 +235,21 @@ Manual provisioning:
 
 ## 8. Phase 5 — Build & release artifact
 
-- [x] Backend build: `bun build src/index.ts --target=bun --outdir=dist` (`backend/package.json`) → `backend/dist/index.js` (~3.1 MB, all JS deps bundled).
-- [x] Frontend build: `tsc --noEmit && vite build` → `frontend/dist` hashed assets.
+- [x] Backend build: `bun build src/index.ts --target=bun --outdir=dist` (`backend/package.json`) → `backend/dist/index.js` for local/server mode; the Worker is bundled by Wrangler from `backend/src/worker.ts`.
+- [x] Frontend build: `tsc --noEmit && vite build` → `frontend/dist` hashed assets; `[assets]` in `backend/wrangler.toml` uploads this directory.
 - [x] Built SPA contains no baked `localhost` (`grep -rn localhost frontend/dist/assets` → no hits; enforced in CI).
-- [x] Artifact strategy: **container image** — multi-stage `Dockerfile` (build → `oven/bun:1.4.5-slim` runtime, non-root `bun` user, healthcheck on `/health`, migrations at `/app/drizzle`, SPA at `/app/public`) + `.dockerignore`.
-- [x] Built artifact verified: image starts, **fail-fast config guard aborts with exit 1** when prod env is missing, and full container run against Postgres 16 succeeds (`db ready (Postgres)`, migrations, `boot: HTTP listening`, `/health` 200, `/ready` 200).
+- [x] Artifact strategy: **Cloudflare Worker + static assets** — `bun run deploy` builds `frontend/dist` and runs `wrangler deploy` (config: `backend/wrangler.toml`). Migrations stay in `backend/drizzle/` and are applied with `bun run --cwd backend db:migrate` before deploy.
+- [x] Worker bundle verified: `bunx wrangler deploy --dry-run` succeeds with `ROOM_HUB`, `HYPERDRIVE`, `ASSETS`, and vars bound.
+- [x] Fail-fast config guard runs on first Worker request; production config requires secret, HTTPS origins, and a Postgres connection string.
 - [x] Build-vs-runtime split documented: frontend is baked at build time; runtime origin change requires a rebuild (no `VITE_*` read in `frontend/src`).
-- [x] Artifact tagging by commit SHA + rollout/rollback procedure in `RUNBOOK.md` §4/§6.
+- [x] Artifact tagging by commit SHA + rollout/rollback procedure in `RUNBOOK.md` §4/§5.
 ---
 
 ## 9. Phase 6 — CI/CD & release gates
 
 In repo:
 - [x] CI workflow `.github/workflows/ci.yml` (GitHub Actions) with an ephemeral
-      `postgres:16-alpine` service, running:
+      Postgres 16 service, running:
       - [x] `bun install --frozen-lockfile`
       - [x] typecheck both packages (`bun run typecheck`)
       - [x] `bun run test` (backend + frontend)
@@ -235,15 +262,16 @@ In repo:
 Manual / GitHub settings:
 - [ ] Make `verify` a required check on `main`; disable direct pushes.
 - [ ] Add a staging environment mirroring production config; auto-deploy from `main`.
-- [ ] Production deploys: manual approval, rollback documented (`RUNBOOK.md` §6),
-      artifact pinned by SHA (never `latest`).
+- [ ] Production deploys: manual approval, rollback documented (`RUNBOOK.md` §5),
+      Worker deployment pinned by commit SHA via `bun run deploy`.
 ---
 
 ## 10. Phase 7 — First deploy & smoke test
 
 - [ ] Apply migrations to production (per the Phase 4 decision).
-- [ ] Deploy the artifact; watch boot logs for `[boot] db + auth ready`,
-      `[boot] HTTP`, `[boot] WS` (`index.ts:45`, `:80`, `:94`).
+- [ ] Apply migrations: `bun run --cwd backend db:migrate`.
+- [ ] Deploy the Worker: `bun run deploy`; watch Cloudflare deployment/logs for
+the first request and Cron Trigger.
 - [ ] Smoke test over the public HTTPS origin:
   - [ ] `GET /health` → `{"ok":true,...}`
   - [ ] SPA loads at `/`; deep-link a client route → served, not 404
@@ -251,8 +279,8 @@ Manual / GitHub settings:
   - [ ] reload → session persists (BetterAuth `getSession`)
   - [ ] `continueAsGuest` → guest account created with a `guest_*@syncfocus.local` email
   - [ ] create a room → second browser joins by code → timer stays in sync
-  - [ ] WebSocket connects over `wss://` through `/ws` and receives
-        `room.onState`; kill the socket → client re-subscribes and re-aligns
+  - [ ] SSE subscription connects to `/trpc` and receives `room.onState`;
+        kill the stream → client re-subscribes and re-aligns
   - [ ] start/pause/**resume** the solo timer → counts down from the paused
         value (regression guard for the resume fix)
   - [ ] zen mode (`Z`) → only the bottom-right dock is visible
@@ -263,7 +291,8 @@ Manual / GitHub settings:
   - [ ] sign out → session cleared, protected routes refuse
 - [ ] Verify CORS: an unexpected `Origin` does **not** receive
       `Access-Control-Allow-Origin`.
-- [ ] Confirm nothing is reachable on `3000`/`3001` from the public internet.
+- [ ] Confirm the app is reachable only through the Worker HTTPS origin
+      (no direct Postgres/public origin exposure).
 - [ ] Record the deployed SHA and timestamp in this file.
 
 ---
@@ -271,26 +300,26 @@ Manual / GitHub settings:
 ## 11. Phase 8 — Observability & operations
 
 Application-side (done):
-- [x] `/health` (liveness), `/ready` (DB ping, 200/503), `/metrics` (Prometheus text) in `backend/src/index.ts`.
+- [x] `/health` (liveness), `/ready` (DB ping, 200/503), `/metrics` (Prometheus text, optional `METRICS_TOKEN`) in `backend/src/http.ts`.
 - [x] Structured JSON logs (`backend/src/log.ts`) with request id, route, status, duration, ip, user id; secrets/cookies/tokens redacted; request id echoed in `x-request-id`.
-- [x] Metrics: HTTP rate/latency/errors, tRPC calls/errors/duration, WS connections gauge/total, signups (regular vs guest), rooms created/joins, timer transitions, messages sent, guest purges, rate-limited counts (`backend/src/metrics.ts`).
-- [x] WS heartbeat: server pings every 30s, terminates dead sockets.
+- [x] Metrics: HTTP rate/latency/errors, tRPC calls/errors/duration, live connection gauge/total, signups (regular vs guest), rooms created/joins, timer transitions, messages sent, guest purges, rate-limited counts (`backend/src/metrics.ts`).
+- [x] SSE heartbeats: Durable Object hub pings every 20s and drops dead streams.
 - [x] Error reporter hook with pluggable backend (`backend/src/error-report.ts`).
 - [x] Runbook written: `RUNBOOK.md` — restart, rollback, restore, rotate secrets, flush expired guests (`purge:guests`), investigate broken room clock, metrics/logs/alerts, escalation. Manual account deletion script: `backend/scripts/delete-account.ts`.
 
 Deployment-side (manual):
 - [ ] Wire uptime monitoring to `/health` and `/ready` with alerting to an on-call channel.
 - [ ] Ship logs to a queryable store; define retention.
-- [ ] Build dashboards (request rate/latency/error-rate, WS count, active rooms, signups vs guest, purge counts, DB pool).
-- [ ] Configure alert rules and SLO targets (p95 `/trpc` < 300ms; availability 99.5%; WS success >99%).
+- [ ] Build dashboards (request rate/latency/error-rate, live connections, active rooms, Durable Object duration/errors, signups vs guest, purge counts, DB pool).
+- [ ] Configure alert rules and SLO targets (p95 `/trpc` < 300ms; availability 99.5%; SSE reconnect success >99%).
 - [ ] Choose error-reporting vendor and wire `setErrorReporter`.
-- [ ] Fill in on-call names/escalation path in `RUNBOOK.md` §11.
+- [ ] Fill in on-call names/escalation path in `RUNBOOK.md` §10.
 ---
 
 ## 12. Phase 9 — Security & abuse hardening
 
 Implemented in code:
-- [x] `BLOCKER` Rate limiting: app-level fixed-window limiter (`backend/src/rate-limit.ts`, `backend/src/limiters.ts`) keyed by user id or IP; `/api/auth/*` limited by IP in `backend/src/index.ts`; tRPC surfaces gated: chat (`room.send`, `room.react`), lookups (`room.byCode`, `room.join`, `palette.get`, `palette.import`, `friends.search`), writes (`room.create`, `room.start`, `room.skip`, `room.setPresence`, `room.leave`, `prefs.set`, `prefs.reset`, `palette.save/remove/toggle`, `friends.request/accept`). Configurable via `RATE_LIMIT_*_PER_MIN`. 429 includes `retry-after` and increments `syncfocus_rate_limited_total`.
+- [x] `BLOCKER` Rate limiting: app-level fixed-window limiter (`backend/src/rate-limit.ts`, `backend/src/limiters.ts`) keyed by user id or IP; `/api/auth/*` limited by IP in `backend/src/http.ts`; tRPC surfaces gated: chat (`room.send`, `room.react`), lookups (`room.byCode`, `room.join`, `palette.get`, `palette.import`, `friends.search`), writes (`room.create`, `room.start`, `room.skip`, `room.setPresence`, `room.leave`, `prefs.set`, `prefs.reset`, `palette.save/remove/toggle`, `friends.request/accept`). Configurable via `RATE_LIMIT_*_PER_MIN`. 429 includes `retry-after` and increments `syncfocus_rate_limited_total`.
 - [x] `BLOCKER` `secure:false` cookie fixed + `signInAs` backdoor removed.
 - [x] Room codes now generated with `crypto` (non-enumerable); palette share codes already used crypto; both lookup paths rate-limited.
 - [x] tRPC input validation audited: zod schemas on all inputs including subscription events; friend search query capped at 64 chars and **no longer returns emails**; `friends.request` rejects self/unknown; accept/reject validated.
@@ -323,16 +352,16 @@ Remaining (manual / launch decision):
       accepted in writing with a named owner.
 - [ ] Freeze config; snapshot the exact env values (secrets referenced by
       handle, never copied into this file).
-- [ ] Deploy to production and run the full Phase 7 smoke test again.
+- [ ] Deploy to production (`bun run deploy`) and run the full Phase 7 smoke test again.
 - [ ] Announce to a small beta cohort first; keep the previous version warm.
 - [ ] Rollback procedure (write it down, then test it):
-  - [ ] Redeploy the previous artifact SHA.
+  - [ ] Roll back with `wrangler rollback`, or redeploy the previous commit SHA.
   - [ ] Because migrations are forward-only: confirm whether the previous
             version is schema-compatible, and define the revert path if not.
   - [ ] Restore from backup only as a last resort, with the data-loss window
             stated.
 - [ ] Post-launch cadence:
-  - [ ] day 1: watch errors, latency, WS stability, signup abuse
+  - [ ] day 1: watch errors, latency, SSE/DO stability, signup abuse
   - [ ] week 1: verify the first guest purge produced sane counts; confirm
         backups ran and are restorable
   - [ ] month 1: review SLOs, cost, and the `DEFER` backlog
@@ -358,15 +387,16 @@ Remaining (manual / launch decision):
 | R3 | `secure:false` session cookie over HTTP | Session hijacking | Set `secure:true`; enforce HTTPS + HSTS |
 | R4 | Shipped `signInAs` backdoor with a guessable password | Account takeover | Strip from the production bundle |
 | R5 | Multi-replica boot migrations race | Corrupt/failed schema apply | One-shot migration job or advisory lock |
-| R6 | Multiple instances sit behind one WS port / no sticky routing | Rooms split across processes; one client misses events | Single instance until a pub/sub fan-out layer exists, or sticky routing + shared adapter |
-| R7 | No rate limiting | Signup/message flooding, credential stuffing | Proxy + app limits, CAPTCHA |
+| R6 | Room events split across Worker isolates | Clients miss live updates | Per-room Durable Object hub (`RoomHubDO`) fans out SSE across isolates |
+| R7 | No rate limiting | Signup/message flooding, credential stuffing | Cloudflare WAF/rate limits + app limits, CAPTCHA |
 | R8 | Enumerable short share/room codes | Unauthorized access to private rooms/palettes | Entropy floor + rate limiting |
-| R9 | `http.stop()` + immediate `process.exit(0)` | Dropped in-flight requests on deploy | Drain, close pool, then exit |
+| R9 | Local Bun `http.stop()` + immediate `process.exit(0)` | Dropped in-flight requests on deploy | Drain, close pool, then exit; Workers replaces process lifecycle |
 | R10 | Never-restored backups | Unrecoverable outage | Rehearsed restore into a scratch instance |
 | R11 | Frontend origin baked at build time | Config change requires a rebuild | Document; rebuild+redeploy on origin change |
-| R12 | `/health` doesn't touch the DB | LB keeps routing to a DB-broken instance | Real readiness probe |
+| R12 | `/health` doesn't touch the DB | Traffic keeps hitting a DB-broken instance | Real readiness probe `/ready` |
 | R13 | Scope creep during hardening | Slipped launch | Hard feature freeze (Phase 0) |
 | R14 | Compiled `.js` shadow copies beside `.ts` sources (no `outDir`) | Production silently runs stale code; divergent builds | Delete them; set `outDir`/`--noEmit`; CI check |
+| R15 | SSE streams long-lived in Durable Objects | DO duration/cost growth; connection limits | 20s heartbeats, membership-gated subscriptions, monitor DO metrics/cost |
 
 ---
 
@@ -374,16 +404,21 @@ Remaining (manual / launch decision):
 
 Sourced from `.env.example` and `backend/src/env.ts`.
 
-| Variable | Used by | Dev value | Production requirement |
+| Variable / binding | Used by | Dev value | Production requirement |
 | --- | --- | --- | --- |
-| `BETTER_AUTH_SECRET` | `auth.ts:12` | `dev-secret-change-me-...` | Random 32-byte secret from a secret manager |
-| `BETTER_AUTH_URL` | `auth.ts:13` | `http://localhost:3000` | Public HTTPS origin |
-| `FRONTEND_URL` | `index.ts:12`, `auth.ts:15` | `http://localhost:5173` | Public HTTPS origin (CORS + trusted origin) |
-| `DATABASE_URL` | `db/index.ts:31` | _(empty → PGlite)_ | Managed Postgres URL with `sslmode=require` |
-| `API_PORT` | `index.ts:52` | `3000` | Loopback port for the proxy |
-| `WS_PORT` | `index.ts:83` | `3001` | Loopback port for the proxy |
-| `WEB_PORT` | `vite.config.ts:12` | `5173` | Dev only (prod serves static) |
-| `VITE_API_URL` / `VITE_WS_URL` | `vite.config.ts:6-7` | `localhost` | **Build-time, dev-proxy only** — unused by `frontend/src` |
+| `BETTER_AUTH_SECRET` | `backend/src/env.ts` | `dev-secret-change-me-...` | Worker secret, random 32-byte value |
+| `BETTER_AUTH_URL` | `backend/src/env.ts` | `http://localhost:3000` | Worker var, public HTTPS origin |
+| `FRONTEND_URL` | `backend/src/env.ts` | `http://localhost:5173` | Worker var, public HTTPS origin (CORS + trusted origin) |
+| `DATABASE_URL` | `backend/src/db/index.ts` | _(empty → PGlite)_ | Local server Postgres URL; Worker uses Hyperdrive binding (`env.HYPERDRIVE.connectionString`) |
+| `HYPERDRIVE` (binding) | `backend/src/worker.ts` | — | Cloudflare Hyperdrive config id in `wrangler.toml` |
+| `ROOM_HUB` (binding) | `backend/src/worker.ts` | — | Durable Object namespace `RoomHubDO` |
+| `ASSETS` (binding) | `backend/src/worker.ts` | — | Static assets from `frontend/dist` |
+| `API_PORT` | `backend/src/index.ts` | `3000` | Local Bun server only |
+| `WEB_PORT` | `frontend/vite.config.ts` | `5173` | Dev only (prod serves static) |
+| `VITE_API_URL` | `frontend/vite.config.ts` | `localhost` | **Build-time, dev-proxy only** — unused by `frontend/src` |
+| `METRICS_TOKEN` | `backend/src/http.ts` | _(unset)_ | Required for `/metrics` access in production |
+| `DB_MIGRATE_ON_BOOT` | `backend/src/index.ts` | `true` | Forced `false` in Worker; run `db:migrate` before deploy |
+| `GUEST_REAPER` | `backend/src/guest-reaper.ts` | `true` | Local Bun only; Worker Cron Trigger handles purge |
 
 ---
 
@@ -396,10 +431,12 @@ bun install --frozen-lockfile
 (cd frontend && npx tsc --noEmit)
 bun run typecheck                                       # tsc --noEmit backend + frontend
 bun run test                                            # 43 backend + 5 frontend
-bun run e2e                                             # two-client join → synced focus
+bun run e2e                                             # two-client join → synced focus (SSE)
 bun run verify:tweaks                                   # prefs, zen, profiles, friends
 bun run verify:palettes                                 # palette share/import, guest expiry
 bun run build                                           # backend dist + frontend dist
+bun run --cwd frontend build                            # build Worker static assets
+(cd backend && bunx wrangler deploy --dry-run)          # validate Worker bundle/bindings
 bun audit --prod                                        # expect: no vulnerabilities
 
 # Repo hygiene guards
@@ -408,7 +445,7 @@ find frontend/dist -name '*.js' | xargs grep -l localhost                  # exp
 
 # Database
 bun run db:generate                                     # expect no diff on an up-to-date schema
-bun run db:push
+bun run db:migrate                                      # apply migrations (production/release job)
 
 # Post-deploy probes
 curl -fsS https://<origin>/health
@@ -419,11 +456,10 @@ grep -rn "localhost" frontend/dist/assets               # expect no hits
 
 ## Appendix C — Decisions to confirm before Phase 3
 
-- [ ] Hosting target: single VM vs container platform vs Kubernetes.
+- [x] Hosting target: **Cloudflare Workers** (`backend/wrangler.toml`, `backend/src/worker.ts`).
 - [ ] Postgres provider and region (latency to the app + to users).
-- [ ] Single-instance launch (recommended) vs multi-replica with WS fan-out.
-- [ ] Embedding the frontend in the backend container, or serving it separately
-      behind the same proxy (same-origin either way).
+- [x] Room fan-out: Durable Object `RoomHubDO` (`backend/src/cloudflare/room-hub.ts`).
+- [x] Serving the frontend: Worker static assets binding from `frontend/dist` on the same origin.
 - [ ] Enforce email verification for non-guest signups? (currently `false`)
 - [ ] Reaper + migration scheduling model: per-process, single job, or locked.
 - [ ] Error reporting and log vendor.
@@ -434,10 +470,11 @@ grep -rn "localhost" frontend/dist/assets               # expect no hits
 
 ## Appendix D — Decisions taken during hardening (code)
 
-- Single-instance launch: room clocks live in-process (`backend/src/trpc/hub.ts`); horizontal scaling needs a shared pub/sub adapter first.
-- Static SPA served by the reverse proxy from the same public origin; baked at build time, no runtime origin config.
-- Container artifact is self-contained JavaScript (no runtime `node_modules`); migrations are copied to `/app/drizzle` and run on boot under a Postgres advisory lock.
-- Boot-time migrations kept (advisory-locked, idempotent); set `DB_MIGRATE_ON_BOOT=false` if a one-shot migration job is preferred later.
+- Production runtime is a Cloudflare Worker; local dev still uses Bun (`backend/src/index.ts`).
+- Room clocks/events fan out through one Durable Object per room (`RoomHubDO`), with SSE subscriptions (`httpSubscriptionLink`).
+- Static SPA served by the Worker static assets binding from the same public origin; baked at build time, no runtime origin config.
+- Postgres access in the Worker uses Hyperdrive with a request-scoped pool; PGlite remains local-dev only.
+- Migrations stay in `backend/drizzle/` and run via `bun run --cwd backend db:migrate`; the Worker forces `DB_MIGRATE_ON_BOOT=false`.
 - Error reporting is a pluggable `ErrorReporter`; default is structured logs, Sentry can be wired via `setErrorReporter`.
 - Email verification remains off for non-guest signups until delivery (SMTP) and the product decision are confirmed.
 - Zod upgraded to v4 (`^4.6.6`) to clear a high-severity memory-exhaustion advisory; tRPC/zod schemas verified by unit tests, e2e and verification scripts.
