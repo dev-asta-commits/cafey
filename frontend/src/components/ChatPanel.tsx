@@ -49,7 +49,7 @@ export function ChatPanel({
 
   if (!roomName) {
     return (
-      <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+      <div className="flex flex-col items-center justify-center px-4 py-8 text-center lg:h-full">
         <span className="mb-2 text-sand/40">
           <ChatIcon size={28} />
         </span>
@@ -62,7 +62,7 @@ export function ChatPanel({
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex flex-col lg:h-full">
       <div className="mb-2 flex items-center gap-2">
         <h3 className="truncate text-xs font-bold uppercase tracking-wide text-sand/50">
           {roomName}
@@ -70,7 +70,7 @@ export function ChatPanel({
         <span className="inline-flex h-1.5 w-1.5 animate-pulse-dot rounded-full bg-mint" />
       </div>
 
-      <div ref={scroller} onScroll={onScroll} className="thin-scroll -mr-2 flex-1 space-y-2 overflow-y-auto pr-2">
+      <div ref={scroller} onScroll={onScroll} className="thin-scroll -mr-2 space-y-2 pr-2 lg:flex-1 lg:overflow-y-auto">
         {view.length === 0 && (
           <p className="py-8 text-center text-xs text-sand/40">Say hi to your focus buddies 👋</p>
         )}

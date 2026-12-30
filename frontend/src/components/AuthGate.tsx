@@ -130,7 +130,7 @@ export function AuthGate() {
   }
 
   return (
-    <div className="grid h-full place-items-center overflow-hidden px-4 py-3">
+    <div className="grid min-h-dvh place-items-center px-4 py-3 lg:h-full lg:overflow-hidden">
       <div className="w-full max-w-md animate-rise">
         <div className="mb-3 text-center">
           <div className="mx-auto mb-2 grid h-11 w-11 place-items-center rounded-2xl border border-sand/15 bg-slatedark/70">

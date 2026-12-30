@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChatPanel } from './ChatPanel';
 import { FriendsPanel } from './FriendsPanel';
+import { trpc } from '../trpc';
 import type { UseRoom, RoomMeta } from '../hooks/useRoom';
 
 export function SocialAside({
@@ -17,9 +18,11 @@ export function SocialAside({
   notify: (m: string) => void;
 }) {
   const [tab, setTab] = useState<'friends' | 'chat'>('friends');
+  const requests = trpc.friends.requests.useQuery(undefined, { refetchInterval: 15_000 });
+  const incoming = requests.data?.filter((r) => r.direction === 'incoming').length ?? 0;
 
   return (
-    <aside className="glass flex min-h-0 flex-1 flex-col rounded-2xl p-3 shadow-lg">
+    <aside className="glass flex flex-col rounded-2xl p-3 shadow-lg lg:min-h-0 lg:flex-1">
       <div className="mb-2 grid grid-cols-2 gap-1 rounded-xl bg-slatebg/60 p-0.5">
         <button
           onClick={() => setTab('friends')}
@@ -28,6 +31,7 @@ export function SocialAside({
           }`}
         >
           Friends
+          {incoming > 0 && <span className="ml-1.5 rounded-full bg-coral px-1.5 text-xs text-on-accent">{incoming}</span>}
         </button>
         <button
           onClick={() => setTab('chat')}
@@ -39,9 +43,9 @@ export function SocialAside({
         </button>
       </div>
 
-      <div className="min-h-0 flex-1">
+      <div className="lg:min-h-0 lg:flex-1">
         {tab === 'friends' ? (
-          <FriendsPanel onJoinRoom={onJoinRoom} onOpenProfile={onOpenProfile} notify={notify} />
+          <FriendsPanel requests={requests.data} requestError={requests.isError} onJoinRoom={onJoinRoom} onOpenProfile={onOpenProfile} notify={notify} />
         ) : (
           <ChatPanel
             messages={room.messages}

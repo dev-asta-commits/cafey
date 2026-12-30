@@ -6,7 +6,13 @@ import type { StatsSummary, StatsRange, DailyPoint } from '@syncfocus/shared';
 
 export interface SessionRow {
   minutes: number;
+  extraSeconds?: number;
+  completed?: boolean;
   endedAt: Date;
+}
+
+function seconds(row: SessionRow): number {
+  return row.minutes * 60 + (row.extraSeconds ?? 0);
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -36,7 +42,7 @@ function rangeStart(range: StatsRange, now: Date): Date | null {
  */
 export function computeStreak(sessions: SessionRow[], now: Date): number {
   if (sessions.length === 0) return 0;
-  const days = new Set(sessions.map((s) => dayKey(s.endedAt)));
+  const days = new Set(sessions.filter((s) => s.completed !== false).map((s) => dayKey(s.endedAt)));
   const cursor = new Date(now);
   cursor.setUTCHours(0, 0, 0, 0);
   if (!days.has(dayKey(cursor))) {
@@ -60,27 +66,27 @@ export function summarize(
   const today = dayKey(now);
   const start = rangeStart(range, now);
 
-  let totalMinutes = 0;
+  let totalSeconds = 0;
   let totalSessions = 0;
-  let todayMinutes = 0;
+  let todaySeconds = 0;
   let todayPomos = 0;
 
   for (const s of sessions) {
     const key = dayKey(s.endedAt);
     if (key === today) {
-      todayMinutes += s.minutes;
-      todayPomos += 1;
+      todaySeconds += seconds(s);
+      if (s.completed !== false) todayPomos += 1;
     }
     if (!start || s.endedAt.getTime() >= start.getTime()) {
-      totalMinutes += s.minutes;
-      totalSessions += 1;
+      totalSeconds += seconds(s);
+      if (s.completed !== false) totalSessions += 1;
     }
   }
 
   return {
-    totalMinutes,
+    totalMinutes: totalSeconds / 60,
     totalSessions,
-    todayMinutes,
+    todayMinutes: todaySeconds / 60,
     todayPomos,
     streakDays: computeStreak(sessions, now),
   };
@@ -93,8 +99,8 @@ function bucketize(sessions: SessionRow[], keyOf: (d: Date) => string): Map<stri
   for (const s of sessions) {
     const key = keyOf(s.endedAt);
     const row = map.get(key) ?? { date: key, minutes: 0, sessions: 0 };
-    row.minutes += s.minutes;
-    row.sessions += 1;
+    row.minutes = (Math.round(row.minutes * 60) + seconds(s)) / 60;
+    if (s.completed !== false) row.sessions += 1;
     map.set(key, row);
   }
   return map;
@@ -148,7 +154,7 @@ export function hourlyHistogram(sessions: SessionRow[]): number[] {
   const out = new Array(24).fill(0) as number[];
   for (const s of sessions) {
     const h = s.endedAt.getUTCHours();
-    out[h] = (out[h] ?? 0) + s.minutes;
+    out[h] = (out[h] ?? 0) + seconds(s);
   }
-  return out;
+  return out.map((sec) => sec / 60);
 }

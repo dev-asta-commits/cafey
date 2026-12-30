@@ -306,7 +306,7 @@ export function Ring({
         />
       </svg>
       <div className="absolute text-center">
-        <p className="text-xl font-extrabold tabular-nums">{label}</p>
+        <p className={`whitespace-nowrap font-extrabold tabular-nums ${label.length > 4 ? 'text-xs' : 'text-xl'}`}>{label}</p>
         {sub && <p className="text-[0.625rem] font-semibold uppercase tracking-wide text-sand/45">{sub}</p>}
       </div>
     </div>

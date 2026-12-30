@@ -15,8 +15,7 @@ export interface Durations {
 interface SoloConfig {
   durations?: Durations;
   totalRounds?: number;
-  /** Fired when a *focus* block runs to completion (minutes = focusMin). */
-  onFocusComplete?: (minutes: number) => void;
+  onFocusEnd?: (seconds: number, completed: boolean) => void;
   /** Fired on every phase transition to completion (for chimes). */
   onPhaseEnd?: (phase: Phase) => void;
 }
@@ -50,6 +49,12 @@ export function resumeStartedAt(durationSec: number, remaining: number, now: num
   return now - elapsed * 1000;
 }
 
+/** Read the clock at the click, even if the last render was throttled. */
+export function elapsedSeconds(durationSec: number, startedAt: number | null, pausedRemaining: number, now: number) {
+  const ms = startedAt === null ? Math.round((durationSec - pausedRemaining) * 1000) : now - startedAt;
+  return Math.max(0, Math.min(durationSec, Math.floor(ms / 1000)));
+}
+
 /**
  * Client-side Pomodoro used for solo focus (no room). The cycle logic mirrors
  * the server's `nextPhase` so solo and group modes feel identical.
@@ -74,7 +79,7 @@ export function useSoloTimer(config: SoloConfig = {}): SoloTimer {
 
   const remaining = useMemo(() => {
     if (startedAt === null) return Math.max(0, pausedRemaining);
-    return Math.max(0, durationSec - (now - startedAt) / 1000);
+    return Math.max(0, durationSec - Math.max(0, now - startedAt) / 1000);
   }, [startedAt, pausedRemaining, durationSec, now]);
 
   const progress = durationSec > 0 ? Math.min(1, Math.max(0, 1 - remaining / durationSec)) : 0;
@@ -109,13 +114,17 @@ export function useSoloTimer(config: SoloConfig = {}): SoloTimer {
     [durations, totalRounds],
   );
 
-  // Completion detection.
+  const finish = useCallback((seconds: number) => {
+    const completed = seconds === durationSec;
+    if (completed) cbRef.current.onPhaseEnd?.(phase);
+    if (phase === 'focus' && seconds > 0) cbRef.current.onFocusEnd?.(seconds, completed);
+    advance(phase, round);
+  }, [advance, phase, round, durationSec]);
+
   useEffect(() => {
     if (startedAt === null || remaining > 0) return;
-    cbRef.current.onPhaseEnd?.(phase);
-    if (phase === 'focus') cbRef.current.onFocusComplete?.(Math.round(durationSec / 60));
-    advance(phase, round);
-  }, [remaining, startedAt, phase, round, durationSec, advance]);
+    finish(durationSec);
+  }, [remaining, startedAt, durationSec, finish]);
 
   const start = useCallback(() => {
     setStartedAt((prev) =>
@@ -126,9 +135,11 @@ export function useSoloTimer(config: SoloConfig = {}): SoloTimer {
   const pause = useCallback(() => {
     const started = startedAtRef.current;
     if (started === null) return;
-    setPausedRemaining(Math.max(0, durationSec - (Date.now() - started) / 1000));
+    const left = durationSec - Math.max(0, Date.now() - started) / 1000;
+    if (left <= 0) return finish(durationSec);
+    setPausedRemaining(left);
     setStartedAt(null);
-  }, [durationSec]);
+  }, [durationSec, finish]);
 
   const reset = useCallback(() => {
     setStartedAt(null);
@@ -136,8 +147,8 @@ export function useSoloTimer(config: SoloConfig = {}): SoloTimer {
   }, [durationSec]);
 
   const skip = useCallback(() => {
-    advance(phase, round);
-  }, [advance, phase, round]);
+    finish(elapsedSeconds(durationSec, startedAt, pausedRemaining, Date.now()));
+  }, [durationSec, startedAt, pausedRemaining, finish]);
 
   const setDurations = useCallback(
     (d: Partial<Durations>) => {
@@ -160,13 +171,14 @@ export function useSoloTimer(config: SoloConfig = {}): SoloTimer {
   /** Jump straight to a phase (used by the solo phase picker). */
   const choosePhase = useCallback(
     (p: Phase) => {
+      if (p === phase) return;
       const dur = p === 'focus' ? durations.focus : p === 'short' ? durations.short : durations.long;
       setPhase(p);
       setDurationSec(dur);
       setStartedAt(null);
       setPausedRemaining(dur);
     },
-    [durations],
+    [durations, phase],
   );
 
   return {

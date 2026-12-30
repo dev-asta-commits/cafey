@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { protectedProcedure, publicProcedure, router } from '../init';
 import { env } from '../../env';
 import { focusSession } from '../../db/schema';
-import { summarize, computeStreak, type SessionRow } from '../../stats';
+import { summarize } from '../../stats';
 import { enforceLimit, writeLimiter } from '../../limiters';
 
 export type SocialProvider = 'google' | 'github';
@@ -23,15 +23,11 @@ export const authRouter = router({
       .select()
       .from(focusSession)
       .where(eq(focusSession.userId, ctx.user.id));
-    const sessions: SessionRow[] = rows.map((r) => ({
-      minutes: r.minutes,
-      endedAt: r.endedAt,
-    }));
-    const now = new Date();
+    const { streakDays, todayPomos } = summarize(rows, new Date());
     return {
       ...ctx.user,
-      streakDays: computeStreak(sessions, now),
-      todayPomos: summarize(sessions, now, 'all').todayPomos,
+      streakDays,
+      todayPomos,
     };
   }),
 

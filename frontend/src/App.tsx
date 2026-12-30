@@ -10,9 +10,11 @@ import { Leaderboard } from './components/Leaderboard';
 import { Profile } from './components/Profile';
 import { AppearanceDrawer } from './components/ThemeStudio';
 import { ZenDock } from './components/ZenDock';
+import { TimerApprovals } from './components/TimerApprovals';
 import { useSoloTimer } from './hooks/useSoloTimer';
 import { useRoom, type RoomMeta } from './hooks/useRoom';
 import { usePrefs } from './lib/prefs';
+import { formatMinutes } from './lib/format';
 
 interface Toast {
   id: string;
@@ -46,23 +48,47 @@ export function App() {
   }, []);
 
   const signedIn = Boolean(session?.user);
+  const { mutate: heartbeat } = trpc.friends.heartbeat.useMutation();
+  useEffect(() => {
+    if (!session?.user.id) return;
+    const ping = () => heartbeat();
+    const resume = () => { if (!document.hidden) ping(); };
+    ping();
+    const interval = window.setInterval(ping, 30_000);
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('online', ping);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', ping);
+    };
+  }, [session?.user.id, heartbeat]);
 
   const me = trpc.auth.me.useQuery(undefined, { enabled: signedIn });
   const utils = trpc.useUtils();
   const logSession = trpc.stats.logSession.useMutation({
-    onSuccess: () => {
-      void utils.stats.me.invalidate();
+    onSuccess: (_, input) => {
+      void utils.stats.invalidate();
+      void utils.auth.me.invalidate();
+      const time = formatMinutes(input.minutes + (input.extraSeconds ?? 0) / 60);
+      notify(input.completed ? 'Focus block complete — nice work! 🎉' : `Saved ${time} of focus time`);
     },
+    onError: () => notify('Couldn’t save your focus time. Check your connection.'),
   });
 
-  const solo = useSoloTimer({
-    onFocusComplete: (minutes) => {
-      logSession.mutate({ minutes, task: task || undefined });
-      notify('Focus block complete — nice work! 🎉');
-    },
-  });
+  function saveFocus(seconds: number, completed: boolean, roomId?: string, roomStartedAt?: number) {
+    logSession.mutate({
+      minutes: Math.floor(seconds / 60),
+      extraSeconds: seconds % 60,
+      completed,
+      task: task.trim() || undefined,
+      roomId,
+      roomStartedAt,
+    });
+  }
 
-  const room = useRoom(activeRoom);
+  const solo = useSoloTimer({ onFocusEnd: saveFocus });
+  const room = useRoom(activeRoom, session?.user.id, notify, mode === 'group' ? saveFocus : undefined);
 
   // Mirror the room's phase into this member's presence badge.
   useEffect(() => {
@@ -73,10 +99,11 @@ export function App() {
   }, [activeRoom?.roomId, room.clock?.phase]);
 
   const enterRoom = useCallback((r: RoomMeta) => {
+    solo.pause();
     setActiveRoom(r);
     setMode('group');
     setView('focus');
-  }, []);
+  }, [solo.pause]);
 
   const leaveRoom = useCallback(() => {
     room.leave();
@@ -86,6 +113,8 @@ export function App() {
   }, [room.leave, notify]);
 
   async function signOut() {
+    solo.reset();
+    setTask('');
     await authClient.signOut();
     setActiveRoom(null);
     await refetch();
@@ -109,7 +138,7 @@ export function App() {
 
   if (isPending) {
     return (
-      <div className="grid h-full place-items-center overflow-hidden">
+      <div className="grid min-h-dvh place-items-center px-4">
         <div className="flex flex-col items-center gap-2 text-sand/50">
           <span className="h-7 w-7 animate-spin rounded-full border-2 border-sand/20 border-t-coral" />
           <span className="text-xs">Loading Cafey…</span>
@@ -134,6 +163,7 @@ export function App() {
           activeRoom={activeRoom}
           onExit={() => toggleZen()}
         />
+        <TimerApprovals room={room} />
         <Toasts toasts={toasts} />
       </div>
     );
@@ -143,7 +173,10 @@ export function App() {
     timer: (
       <TimerStage
         mode={mode}
-        onMode={setMode}
+        onMode={(next) => {
+          if (next === 'group') solo.pause();
+          setMode(next);
+        }}
         solo={solo}
         room={room}
         activeRoom={activeRoom}
@@ -167,7 +200,7 @@ export function App() {
   };
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div className="flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
       <TopNav
         view={view}
         onView={(v) => {
@@ -183,11 +216,11 @@ export function App() {
         onToggleZen={toggleZen}
       />
 
-      <main className="mx-auto flex min-h-0 w-full max-w-[1180px] flex-1 flex-col overflow-hidden px-4 py-3 lg:max-w-[1400px] lg:px-6 lg:py-4 2xl:max-w-[1560px]">
+      <main className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col px-4 py-3 lg:min-h-0 lg:max-w-[1400px] lg:overflow-hidden lg:px-6 lg:py-4 2xl:max-w-[1560px]">
         {view === 'focus' ? (
-          <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden lg:grid-cols-[minmax(0,1.55fr)_minmax(330px,1fr)] lg:gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(360px,1fr)] xl:gap-5">
+          <div className="grid grid-cols-1 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(330px,1fr)] lg:gap-4 lg:overflow-hidden xl:grid-cols-[minmax(0,1.65fr)_minmax(360px,1fr)] xl:gap-5">
             {modules.timer}
-            <div className="flex min-h-0 flex-col gap-3 overflow-hidden lg:gap-4 xl:gap-5">
+            <div className="flex flex-col gap-3 lg:min-h-0 lg:gap-4 lg:overflow-hidden xl:gap-5">
               {modules.today}
               {modules.social}
             </div>
@@ -209,6 +242,7 @@ export function App() {
       </footer>
 
       <AppearanceDrawer open={appearance} onClose={() => setAppearance(false)} />
+      <TimerApprovals room={room} />
       <Toasts toasts={toasts} />
     </div>
   );

@@ -29,6 +29,34 @@
       "when": 1798189376985,
       "tag": "0003_groovy_power_pack",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798656931593,
+      "tag": "0004_partial_focus",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798657394361,
+      "tag": "0005_friend_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798657901117,
+      "tag": "0006_timer_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798658303325,
+      "tag": "0007_session_presence",
+      "breakpoints": true
     }
   ]
 }

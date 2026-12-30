@@ -1,7 +1,10 @@
+import { sql } from 'drizzle-orm';
+import type { TimerRequest } from '@syncfocus/shared';
 import {
   pgTable,
   text,
   integer,
+  jsonb,
   timestamp,
   boolean,
   uniqueIndex,
@@ -30,6 +33,7 @@ export const session = pgTable('session', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   ipAddress: text('ip_address'),
   userAgent: text('user_agent'),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
   userId: text('user_id')
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' }),
@@ -81,10 +85,15 @@ export const friendship = pgTable(
     status: text('status')
       .$type<'pending' | 'accepted' | 'blocked'>()
       .notNull()
-      .default('accepted'),
+    .default('pending'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => ({ uniq: uniqueIndex('friendship_pair').on(t.userId, t.friendId) }),
+  (t) => ({
+    uniq: uniqueIndex('friendship_unordered_pair').on(
+      sql`(least(${t.userId}, ${t.friendId}))`,
+      sql`(greatest(${t.userId}, ${t.friendId}))`,
+    ),
+  }),
 );
 
 export const room = pgTable('room', {
@@ -124,6 +133,7 @@ export const roomMember = pgTable(
       .$type<'focus' | 'break' | 'idle'>()
       .notNull()
       .default('idle'),
+    timerRequest: jsonb('timer_request').$type<TimerRequest>(),
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({ uniq: uniqueIndex('room_member_pair').on(t.roomId, t.userId) }),
@@ -145,7 +155,7 @@ export const message = pgTable('message', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** A completed focus block — the unit of statistics. */
+/** Focus time, including partial blocks that don't count as completions. */
 export const focusSession = pgTable('focus_session', {
   id: text('id')
     .primaryKey()
@@ -154,6 +164,8 @@ export const focusSession = pgTable('focus_session', {
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' }),
   minutes: integer('minutes').notNull(),
+  extraSeconds: integer('extra_seconds').notNull().default(0),
+  completed: boolean('completed').notNull().default(true),
   task: text('task'),
   roomId: text('room_id').references(() => room.id, { onDelete: 'set null' }),
   endedAt: timestamp('ended_at', { withTimezone: true }).notNull().defaultNow(),

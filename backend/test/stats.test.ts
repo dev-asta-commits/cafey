@@ -1,9 +1,26 @@
 import { describe, expect, test } from 'bun:test';
-import { computeStreak, dayKey, summarize, type SessionRow } from '../src/stats';
+import { computeStreak, dailySeries, dayKey, hourlyHistogram, summarize, weeklySeries, type SessionRow } from '../src/stats';
 
 const at = (iso: string, minutes = 25): SessionRow => ({
   minutes,
   endedAt: new Date(iso),
+});
+
+test('partial focus adds time across charts without sessions or streaks', () => {
+  const now = new Date('2026-03-01T10:20:00Z');
+  const rows = [15, 45].map((extraSeconds) => ({
+    minutes: 2, extraSeconds, endedAt: now, completed: false,
+  }));
+  expect(summarize(rows, now)).toEqual({
+    totalMinutes: 5, todayMinutes: 5, totalSessions: 0, todayPomos: 0, streakDays: 0,
+  });
+  for (const series of [dailySeries, weeklySeries]) {
+    expect(series(rows, now, 1)[0]).toMatchObject({ minutes: 5, sessions: 0 });
+  }
+  expect(hourlyHistogram(rows)[10]).toBe(5);
+  expect(summarize([...rows, { minutes: 25, endedAt: now }], now)).toEqual({
+    totalMinutes: 30, todayMinutes: 30, totalSessions: 1, todayPomos: 1, streakDays: 1,
+  });
 });
 
 describe('dayKey', () => {

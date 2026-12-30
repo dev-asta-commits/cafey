@@ -9,7 +9,7 @@ import { metrics, renderMetrics } from './metrics';
 import { authLimiter } from './limiters';
 import { reportError } from './error-report';
 import { isExpiredGuest } from './guests';
-import type { Context, SessionUser } from './trpc/init';
+import type { Context } from './trpc/init';
 
 const ALLOWED_ORIGINS = new Set([env.frontendUrl, env.betterAuthUrl].map(normalizeOrigin));
 
@@ -65,7 +65,7 @@ function routeOf(pathname: string): RouteLabel {
   return 'not_found';
 }
 
-async function resolveUser(auth: Auth, headers: Headers): Promise<SessionUser | null> {
+async function resolveSession(auth: Auth, headers: Headers) {
   try {
     const session = await auth.api.getSession({ headers });
     if (!session?.user) return null;
@@ -73,7 +73,10 @@ async function resolveUser(auth: Auth, headers: Headers): Promise<SessionUser | 
     // A guest past its 30-day TTL is signed out immediately, even if the
     // background reaper has not swept the row yet.
     if (isExpiredGuest(u.createdAt, u.email)) return null;
-    return { id: u.id, name: u.name, email: u.email, image: u.image ?? null };
+    return {
+      sessionId: session.session.id,
+      user: { id: u.id, name: u.name, email: u.email, image: u.image ?? null },
+    };
   } catch {
     return null;
   }
@@ -85,7 +88,8 @@ async function buildContext(
   headers: Headers,
   meta: { requestId?: string; ip?: string } = {},
 ): Promise<Context> {
-  return { db, auth, user: await resolveUser(auth, headers), ...meta };
+  const identity = await resolveSession(auth, headers);
+  return { db, auth, user: identity?.user ?? null, sessionId: identity?.sessionId, ...meta };
 }
 
 /** Readiness probe: verifies the database round-trips a trivial query. */

@@ -12,7 +12,7 @@ import { createTRPCClient, httpBatchLink } from '@trpc/client';
 import { eq } from 'drizzle-orm';
 import type { AppRouter } from '../src/trpc/router';
 import { getDb } from '../src/db';
-import { user } from '../src/db/schema';
+import { session, user } from '../src/db/schema';
 
 const API = 'http://localhost:3000';
 
@@ -159,11 +159,44 @@ async function main() {
   check('bob sees his own profile by default', bobView.isMe === true && bobView.name === 'Bob');
 
   console.log('\n▸ friends can view each other after accepting');
+  const toBob = { friendId: bobView.userId };
+  const toAlice = { friendId: mine.userId };
+  async function expectRejected(label: string, action: Promise<unknown>) {
+    const rejected = await action.then(() => false, () => true);
+    check(label, rejected);
+  }
+  const legacy = { ...toBob, accept: true };
+  await expectRejected('sender cannot auto-approve', a.friends.request.mutate(legacy));
+  await expectRejected('self requests rejected', a.friends.request.mutate(toAlice));
+  await a.friends.request.mutate(toBob);
+  check('outgoing request shown', (await a.friends.requests.query()).some((r) => r.userId === bobView.userId && r.direction === 'outgoing'));
+  check('incoming request shown', (await b.friends.requests.query()).some((r) => r.userId === mine.userId && r.direction === 'incoming'));
+  check('pending request grants no friend status', !(await b.friends.list.query()).length && (await a.friends.status.query(toBob)) === 'outgoing');
+  check('pending users hidden from search', !(await b.friends.search.query({ query: 'Alice' })).some((p) => p.id === mine.userId));
+  await expectRejected('sender cannot accept', a.friends.accept.mutate(toBob));
+  await expectRejected('duplicate request rejected', a.friends.request.mutate(toBob));
+  await expectRejected('reverse request rejected', b.friends.request.mutate(toAlice));
+  await b.friends.decline.mutate(toAlice);
+  check('declined user searchable again', (await b.friends.search.query({ query: 'Alice' })).some((p) => p.id === mine.userId));
+  await a.friends.request.mutate(toBob);
+  await a.friends.cancel.mutate(toBob);
+  await expectRejected('withdrawn request cannot be accepted', b.friends.accept.mutate(toAlice));
   const req = await a.friends.request.mutate({ friendId: bobView.userId });
   check('friend request created', req.ok === true);
   await b.friends.accept.mutate({ friendId: mine.userId });
+  check('accepted request cleared', !(await a.friends.requests.query()).length && !(await b.friends.requests.query()).length);
+  await expectRejected('cancel cannot delete an accepted friendship', a.friends.cancel.mutate(toBob));
+  check('friendship visible to sender', (await a.friends.status.query(toBob)) === 'accepted');
   const bobFriends = await b.friends.list.query();
   check('alice appears in bob friends', bobFriends.some((f) => f.name === 'Alice'));
+  check('signed in without a heartbeat is offline', bobFriends[0]?.online === false);
+  await a.friends.heartbeat.mutate();
+  check('recent activity outside a room is online', (await b.friends.list.query())[0]?.online === true);
+  check('heartbeat only updates its sender', (await a.friends.list.query())[0]?.online === false);
+  const db = await getDb();
+  await db.update(session).set({ lastSeenAt: new Date(Date.now() - 120_000) })
+    .where(eq(session.userId, mine.userId));
+  check('stale heartbeat goes offline', (await b.friends.list.query())[0]?.online === false);
   const aliceView = await b.stats.profile.query({ userId: mine.userId });
   check('alice is now marked as a friend to bob', aliceView.isFriend === true);
 

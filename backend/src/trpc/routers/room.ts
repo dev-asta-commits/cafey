@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { and, asc, desc, eq, or } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, or } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { protectedProcedure, router } from '../init';
 import { friendship, message, room, roomMember, user } from '../../db/schema';
 import { hub, type HubEvent } from '../hub';
 import { nextPhase, toClock } from '../../timer';
-import type { ChatEvent, Phase, PresenceMember, RoomClock } from '@syncfocus/shared';
+import type { ChatEvent, PresenceMember, RoomClock, TimerRequest } from '@syncfocus/shared';
 import type { DB } from '../../db';
 import { metrics } from '../../metrics';
 import { chatLimiter, enforceLimit, lookupLimiter, writeLimiter } from '../../limiters';
@@ -38,11 +38,12 @@ async function loadClock(db: DB, roomId: string): Promise<RoomClock | null> {
   return row ? toClock(row) : null;
 }
 
-async function loadPresence(db: DB, roomId: string): Promise<PresenceMember[]> {
+async function loadPresence(db: DB, roomId: string, includeRequests = true): Promise<PresenceMember[]> {
   const rows = await db
     .select({
       userId: roomMember.userId,
       state: roomMember.state,
+      timerRequest: roomMember.timerRequest,
       name: user.name,
       image: user.image,
     })
@@ -50,10 +51,10 @@ async function loadPresence(db: DB, roomId: string): Promise<PresenceMember[]> {
     .innerJoin(user, eq(roomMember.userId, user.id))
     .where(eq(roomMember.roomId, roomId))
     .orderBy(asc(roomMember.joinedAt));
-  return rows.map((r) => ({ userId: r.userId, name: r.name, image: r.image, state: r.state }));
+  return rows.map(({ timerRequest, ...member }) => includeRequests ? { ...member, timerRequest } : member);
 }
 
-async function systemMessage(db: DB, roomId: string, body: string) {
+async function systemMessage(db: DB, roomId: string, body: string, timerDecision?: ChatEvent['timerDecision']) {
   const [row] = await db
     .insert(message)
     .values({ roomId, body, kind: 'system' })
@@ -65,6 +66,7 @@ async function systemMessage(db: DB, roomId: string, body: string) {
     name: null,
     body,
     kind: 'system',
+    timerDecision,
     createdAt: row!.createdAt.getTime(),
   };
   await hub.publish(roomId, { type: 'message', message: event });
@@ -92,6 +94,89 @@ async function requireMember(db: DB, roomId: string, userId: string) {
   const m = await assertMember(db, roomId, userId);
   if (!m) throw new TRPCError({ code: 'FORBIDDEN', message: 'You are not a member of this room' });
   return m;
+}
+
+type TimerCommand =
+  | { action: 'start'; phase: TimerRequest['phase']; durationSec: number; round?: number }
+  | { action: 'advance' }
+  | { action: 'review'; memberId: string; requestId: string; approve: boolean };
+
+async function lockRoom(db: DB, roomId: string) {
+  const [current] = await db.select().from(room).where(eq(room.id, roomId)).for('update');
+  if (!current) throw new TRPCError({ code: 'NOT_FOUND', message: 'Room not found' });
+  return current;
+}
+
+async function clearRequests(db: DB, roomId: string) {
+  await db.update(roomMember).set({ timerRequest: null })
+    .where(and(eq(roomMember.roomId, roomId), isNotNull(roomMember.timerRequest)));
+}
+
+/** Serialize requests, approvals and direct controls against the same room clock. */
+async function controlTimer(db: DB, actor: { id: string; name: string }, roomId: string, command: TimerCommand) {
+  const result = await db.transaction(async (tx) => {
+    const current = await lockRoom(tx, roomId);
+    const member = await requireMember(tx, roomId, actor.id);
+    const host = current.hostId === actor.id;
+    let change: TimerRequest;
+    let requester: string | undefined;
+    if (command.action === 'review') {
+      if (!host) throw new TRPCError({ code: 'FORBIDDEN', message: 'Only the room creator can review requests.' });
+      const sender = await assertMember(tx, roomId, command.memberId);
+      if (!sender?.timerRequest || sender.timerRequest.id !== command.requestId) {
+        throw new TRPCError({ code: 'CONFLICT', message: 'This timer request is no longer pending.' });
+      }
+      change = sender.timerRequest;
+      const [person] = await tx.select({ name: user.name }).from(user).where(eq(user.id, sender.userId));
+      requester = person!.name;
+      if (!command.approve) {
+        await tx.update(roomMember).set({ timerRequest: null }).where(eq(roomMember.id, sender.id));
+        return { clock: toClock(current), message: `${actor.name} declined ${requester}’s timer request` };
+      }
+    } else {
+      const next = command.action === 'advance' ? nextPhase(current) : command;
+      change = {
+        id: crypto.randomUUID(),
+        action: command.action,
+        phase: next.phase,
+        round: next.round ?? 1,
+        durationSec: command.action === 'start' ? command.durationSec
+          : next.phase === 'focus' ? current.focusMin * 60 : next.phase === 'short' ? 300 : 900,
+      };
+      if (!host) {
+        if (!await assertMember(tx, roomId, current.hostId)) {
+          throw new TRPCError({ code: 'CONFLICT', message: 'The creator must rejoin to approve timer changes.' });
+        }
+        if (member.timerRequest) {
+          throw new TRPCError({ code: 'CONFLICT', message: 'You already have a pending timer request.' });
+        }
+        await tx.update(roomMember).set({ timerRequest: change }).where(eq(roomMember.id, member.id));
+        return { clock: toClock(current) };
+      }
+    }
+    const { phase, durationSec, round } = change;
+    const [updated] = await tx.update(room).set({ phase, durationSec, round, startedAt: new Date() })
+      .where(eq(room.id, roomId)).returning();
+    await clearRequests(tx, roomId);
+    const label = phase === 'focus' ? 'focus' : `${phase} break`;
+    const message = requester
+      ? `${actor.name} approved ${requester}’s timer request and started ${label}`
+      : `${actor.name} started ${label}`;
+    return { clock: toClock(updated!), change, message };
+  });
+
+  if (result.change) {
+    metrics.timerTransitionsTotal.inc({ phase: result.change.phase, action: result.change.action });
+    await broadcastState(db, roomId);
+  }
+  await broadcastPresence(db, roomId);
+  if (result.message) {
+    const decision = command.action === 'review'
+      ? { memberId: command.memberId, approved: command.approve }
+      : undefined;
+    await systemMessage(db, roomId, result.message, decision);
+  }
+  return result.clock;
 }
 
 /** Accepted friends of `userId` among `candidates` (filters invite ids). */
@@ -181,7 +266,7 @@ export const roomRouter = router({
 
       await systemMessage(ctx.db, row!.id, `${ctx.user.name} created "${input.name}"`);
       metrics.roomsCreatedTotal.inc();
-      return { roomId: row!.id, code: row!.code, name: row!.name };
+      return { roomId: row!.id, code: row!.code, name: row!.name, focusMin: row!.focusMin, hostId: row!.hostId };
     }),
 
   byCode: protectedProcedure
@@ -196,7 +281,7 @@ export const roomRouter = router({
       return {
         ...row,
         clock: toClock(row),
-        members: await loadPresence(ctx.db, row.id),
+        members: await loadPresence(ctx.db, row.id, false),
       };
     }),
 
@@ -216,7 +301,7 @@ export const roomRouter = router({
       await systemMessage(ctx.db, row.id, `${ctx.user.name} joined the room`);
       await broadcastPresence(ctx.db, row.id);
       metrics.roomJoinsTotal.inc();
-      return { roomId: row.id, code: row.code, name: row.name };
+      return { roomId: row.id, code: row.code, name: row.name, focusMin: row.focusMin, hostId: row.hostId };
     }),
 
   leave: protectedProcedure
@@ -224,11 +309,11 @@ export const roomRouter = router({
     .mutation(async ({ ctx, input }) => {
       const member = await assertMember(ctx.db, input.roomId, ctx.user.id);
       if (!member) return { ok: true };
-      await ctx.db
-        .delete(roomMember)
-        .where(
-          and(eq(roomMember.roomId, input.roomId), eq(roomMember.userId, ctx.user.id)),
-        );
+      await ctx.db.transaction(async (tx) => {
+        const current = await lockRoom(tx, input.roomId);
+        await tx.delete(roomMember).where(eq(roomMember.id, member.id));
+        if (current.hostId === ctx.user.id) await clearRequests(tx, input.roomId);
+      });
       await systemMessage(ctx.db, input.roomId, `${ctx.user.name} left the room`);
       await broadcastPresence(ctx.db, input.roomId);
       return { ok: true };
@@ -245,54 +330,26 @@ export const roomRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       enforceLimit(ctx, writeLimiter, 'room.start');
-      await requireMember(ctx.db, input.roomId, ctx.user.id);
-      const [row] = await ctx.db
-        .update(room)
-        .set({
-          phase: input.phase,
-          durationSec: input.durationSec,
-          startedAt: new Date(),
-          round: input.round ?? 1,
-        })
-        .where(eq(room.id, input.roomId))
-        .returning();
-      await systemMessage(
-        ctx.db,
-        input.roomId,
-        `${ctx.user.name} started a ${Math.round(input.durationSec / 60)}m ${input.phase} phase`,
-      );
-      await broadcastState(ctx.db, input.roomId);
-      metrics.timerTransitionsTotal.inc({ phase: input.phase, action: 'start' });
-      return toClock(row!);
+      return controlTimer(ctx.db, ctx.user, input.roomId, { ...input, action: 'start' });
     }),
 
   skip: protectedProcedure
     .input(z.object({ roomId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       enforceLimit(ctx, writeLimiter, 'room.skip');
-      await requireMember(ctx.db, input.roomId, ctx.user.id);
-      const current = await loadRoom(ctx.db, input.roomId);
-      if (!current) return null;
-      const { phase, round } = nextPhase({
-        phase: current.phase,
-        round: current.round,
-        totalRounds: current.totalRounds,
-      });
-      const durationSec =
-        phase === 'focus'
-          ? current.focusMin * 60
-          : phase === 'short'
-            ? 5 * 60
-            : 15 * 60;
-      const [row] = await ctx.db
-        .update(room)
-        .set({ phase, durationSec, startedAt: new Date(), round })
-        .where(eq(room.id, input.roomId))
-        .returning();
-      await systemMessage(ctx.db, input.roomId, `${ctx.user.name} moved to ${phase}`);
-      await broadcastState(ctx.db, input.roomId);
-      metrics.timerTransitionsTotal.inc({ phase, action: 'advance' });
-      return toClock(row!);
+      return controlTimer(ctx.db, ctx.user, input.roomId, { action: 'advance' });
+    }),
+
+  reviewTimer: protectedProcedure
+    .input(z.object({
+      roomId: z.string().max(64),
+      memberId: z.string().max(64),
+      requestId: z.string().uuid(),
+      approve: z.boolean(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      enforceLimit(ctx, writeLimiter, 'room.reviewTimer');
+      return controlTimer(ctx.db, ctx.user, input.roomId, { ...input, action: 'review' });
     }),
 
   setPresence: protectedProcedure

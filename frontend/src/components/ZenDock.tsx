@@ -23,16 +23,16 @@ export function ZenDock({ solo, room, mode, activeRoom, onExit }: Props) {
   const phase = group ? (room.clock?.phase ?? 'idle') : solo.phase;
   const remaining = group ? room.remaining : solo.remaining;
   const progress = group ? room.progress : solo.progress;
-  const running = group ? Boolean(room.clock?.startedAt) : Boolean(solo.running);
+  const running = group ? Boolean(room.clock?.startedAt) && remaining > 0 : solo.running;
   const durationSec = group ? (room.clock?.durationSec ?? 0) : solo.durationSec;
   const tone = PHASE_TONE[group && phase === 'idle' ? 'focus' : (phase as keyof typeof PHASE_TONE)];
   const round = group ? (room.clock?.round ?? 1) : solo.round;
   const totalRounds = group ? (room.clock?.totalRounds ?? 4) : solo.totalRounds;
 
   // A finished block flips `running` to false; give the user a beat to notice.
-  const done = !running && remaining <= 0.5 && durationSec > 0;
+  const done = !running && remaining === 0 && durationSec > 0;
 
-  /** Group clocks are server-owned: a member can start/restart or skip, not pause. */
+  const locked = Boolean(group) && room.timerBusy;
   function toggle() {
     if (group) {
       if (!running) room.start(phase === 'idle' ? 'focus' : (phase as 'focus' | 'short' | 'long'));
@@ -52,7 +52,7 @@ export function ZenDock({ solo, room, mode, activeRoom, onExit }: Props) {
       ? 'Pause'
       : done
         ? 'Again'
-        : 'Start';
+        : solo.progress > 0 ? 'Resume' : 'Start';
 
   function restart() {
     if (group) room.start(phase === 'idle' ? 'focus' : (phase as 'focus' | 'short' | 'long'));
@@ -96,9 +96,10 @@ export function ZenDock({ solo, room, mode, activeRoom, onExit }: Props) {
           </button>
         </div>
 
+        {group && <p className="mb-2 text-xs text-sand/70" role="status">{room.timerStatus}</p>}
         <button
           onClick={toggle}
-          disabled={Boolean(group) && running}
+          disabled={locked || (Boolean(group) && running)}
           className="group flex w-full items-center gap-3 rounded-2xl bg-slatebg/45 px-3 py-2.5 text-left transition hover:bg-slatebg/65 disabled:cursor-default"
           title={primaryLabel}
         >
@@ -116,6 +117,7 @@ export function ZenDock({ solo, room, mode, activeRoom, onExit }: Props) {
         <div className="mt-2.5 flex items-center gap-2">
           <button
             onClick={restart}
+            disabled={locked}
             className="btn-ghost flex-1 !py-1.5 text-xs"
             title={group ? 'Restart this phase' : 'Restart'}
           >
@@ -123,7 +125,7 @@ export function ZenDock({ solo, room, mode, activeRoom, onExit }: Props) {
           </button>
           <button
             onClick={toggle}
-            disabled={Boolean(group) && running}
+            disabled={locked || (Boolean(group) && running)}
             className="flex flex-[2] items-center justify-center gap-1.5 rounded-xl bg-coral px-3 py-1.5 text-xs font-bold text-on-accent transition hover:brightness-110 disabled:opacity-60"
           >
             {running ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
@@ -131,8 +133,9 @@ export function ZenDock({ solo, room, mode, activeRoom, onExit }: Props) {
           </button>
           <button
             onClick={() => (group ? room.skip() : solo.skip())}
+            disabled={locked}
             className="btn-ghost flex-1 !py-1.5 text-xs"
-            title="Skip to next phase"
+            title={phase === 'focus' ? 'Save elapsed focus time and move to break' : 'Skip to next phase'}
           >
             <SkipIcon size={13} />
           </button>

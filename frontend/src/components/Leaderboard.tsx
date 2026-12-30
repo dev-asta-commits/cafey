@@ -20,7 +20,7 @@ export function Leaderboard({
   const max = Math.max(1, ...(board.data?.map((r) => r.totalMinutes) ?? [1]));
 
   return (
-    <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col overflow-hidden lg:max-w-4xl xl:max-w-5xl">
+    <div className="mx-auto flex w-full max-w-3xl flex-col lg:h-full lg:min-h-0 lg:max-w-4xl lg:overflow-hidden xl:max-w-5xl">
       <div className="mb-3 flex shrink-0 flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight">Leaderboard</h1>
@@ -50,7 +50,7 @@ export function Leaderboard({
         </div>
       </div>
 
-      <div className="glass flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl shadow-xl">
+      <div className="glass flex flex-col rounded-2xl shadow-xl lg:min-h-0 lg:flex-1 lg:overflow-hidden">
         {board.isLoading && <div className="p-6 text-center text-xs text-sand/40">Loading…</div>}
         {board.data?.length === 0 && (
           <div className="p-6 text-center text-xs text-sand/45">
@@ -58,7 +58,7 @@ export function Leaderboard({
           </div>
         )}
 
-        <ul className="thin-scroll min-h-0 flex-1 divide-y divide-sand/8 overflow-y-auto">
+        <ul className="thin-scroll divide-y divide-sand/8 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           {board.data?.map((row) => (
             <li
               key={row.userId}

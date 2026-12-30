@@ -1,14 +1,17 @@
 import type { Phase } from '@syncfocus/shared';
 
 export function formatClock(totalSeconds: number): string {
-  const s = Math.max(0, Math.floor(totalSeconds));
+  const s = Math.max(0, Math.ceil(totalSeconds));
   const m = Math.floor(s / 60);
   const sec = s % 60;
   return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 }
 
 export function formatMinutes(min: number): string {
-  if (min < 60) return `${min}m`;
+  const seconds = Math.round(min * 60);
+  min = Math.floor(seconds / 60);
+  if (seconds < 60 && seconds > 0) return `${seconds}s`;
+  if (min < 60) return seconds % 60 ? `${min}m ${seconds % 60}s` : `${min}m`;
   const h = Math.floor(min / 60);
   const m = min % 60;
   return m ? `${h}h ${m}m` : `${h}h`;

@@ -1,19 +1,18 @@
 import { useState } from 'react';
 import { trpc } from '../trpc';
 import { Avatar } from './Avatar';
+import { FriendActions } from './FriendActions';
 import type { RoomMeta } from '../hooks/useRoom';
 
-const STATE_DOT: Record<string, string> = {
-  focus: 'bg-coral',
-  break: 'bg-mint',
-  idle: 'bg-sand/40',
-};
-
 export function FriendsPanel({
+  requests = [],
+  requestError,
   onJoinRoom,
   onOpenProfile,
   notify,
 }: {
+  requests?: { userId: string; name: string; image: string | null; direction: 'incoming' | 'outgoing' }[];
+  requestError: boolean;
   onJoinRoom: (room: RoomMeta) => void;
   onOpenProfile: (userId?: string) => void;
   notify: (m: string) => void;
@@ -26,13 +25,13 @@ export function FriendsPanel({
   async function joinFriend(code: string, name: string, roomName: string) {
     const res = await joinM.mutateAsync({ code });
     if (!res) return notify(`Could not join ${name}'s room`);
-    onJoinRoom({ roomId: res.roomId, code: res.code, name: res.name, focusMin: 25 });
+    onJoinRoom(res);
     notify(`Joined ${roomName}`);
     void utils.friends.list.invalidate();
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex flex-col lg:h-full">
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-xs font-bold uppercase tracking-wide text-sand/50">Friends</h3>
         <button
@@ -43,13 +42,34 @@ export function FriendsPanel({
         </button>
       </div>
 
-      {adding && <AddFriend onDone={() => setAdding(false)} notify={notify} />}
-
-      <div className="thin-scroll -mr-2 flex-1 space-y-1.5 overflow-y-auto pr-2">
+      <div className="thin-scroll -mr-2 space-y-1.5 pr-2 lg:flex-1 lg:overflow-y-auto">
+        {adding && <AddFriend onDone={() => setAdding(false)} notify={notify} />}
+        {requestError && <p className="text-xs text-coral">Couldn’t load friend requests.</p>}
+        {(['incoming', 'outgoing'] as const).map((direction) => {
+          const rows = requests.filter((r) => r.direction === direction);
+          if (!rows.length) return null;
+          return (
+            <section key={direction} className="border-b border-sand/10 pb-2">
+              <h4 className="mb-1 text-xs font-semibold text-sand/70">
+                {direction === 'incoming' ? 'Friend requests' : 'Sent requests'} ({rows.length})
+              </h4>
+              {rows.map((r) => (
+                <div key={r.userId} className="flex items-center gap-2 py-1">
+                  <button onClick={() => onOpenProfile(r.userId)} className="flex min-w-0 flex-1 items-center gap-2">
+                    <Avatar name={r.name} image={r.image} size={24} className="rounded-full" />
+                    <span className="truncate text-xs font-semibold">{r.name}</span>
+                  </button>
+                  <FriendActions userId={r.userId} status={direction} notify={notify} />
+                </div>
+              ))}
+            </section>
+          );
+        })}
         {friends.isLoading && <Skeleton rows={3} />}
-        {friends.data?.length === 0 && !adding && (
+        {friends.isError && <p className="text-xs text-coral">Couldn’t load friends.</p>}
+        {friends.data?.length === 0 && !adding && !requests.length && (
           <p className="rounded-xl border border-dashed border-sand/12 p-4 text-center text-xs text-sand/45">
-            No friends yet. Add someone by name or email to focus together.
+            Search by name or email to send a friend request.
           </p>
         )}
         {friends.data?.map((f) => (
@@ -60,7 +80,7 @@ export function FriendsPanel({
               className="relative shrink-0"
             >
               <Avatar name={f.name} image={f.image} size={28} className="rounded-full" />
-              <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-slatedark ${STATE_DOT[f.state] ?? 'bg-sand/40'}`} />
+              <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-slatedark ${f.online ? 'bg-mint' : 'bg-sand/40'}`} />
             </button>
             <button
               onClick={() => onOpenProfile(f.userId)}
@@ -68,10 +88,11 @@ export function FriendsPanel({
             >
               <p className="truncate text-xs font-semibold">{f.name}</p>
               <p className="truncate text-[0.625rem] text-sand/45">
-                {f.roomName ? `${f.state === 'focus' ? 'Focusing in' : 'In'} ${f.roomName}` : 'Idle'}
+                <span className={f.online ? 'text-mint' : 'text-sand/60'}>{f.online ? 'Online' : 'Offline'}</span>
+                {f.roomName && ` · ${f.state === 'focus' ? 'Focusing in' : f.state === 'break' ? 'On break in' : 'In'} ${f.roomName}`}
               </p>
             </button>
-            {f.roomCode && f.roomCode !== undefined && f.roomName && (
+            {f.roomCode && f.roomName && (
               <button
                 onClick={() => joinFriend(f.roomCode!, f.name, f.roomName!)}
                 disabled={joinM.isPending}
@@ -89,32 +110,24 @@ export function FriendsPanel({
 
 function AddFriend({ onDone, notify }: { onDone: () => void; notify: (m: string) => void }) {
   const [query, setQuery] = useState('');
-  const utils = trpc.useUtils();
-  const search = trpc.friends.search.useQuery({ query }, { enabled: query.trim().length > 0 });
-  const requestM = trpc.friends.request.useMutation();
-
-  async function add(friendId: string, name: string) {
-    await requestM.mutateAsync({ friendId, accept: true });
-    notify(`Added ${name} as a friend`);
-    void utils.friends.list.invalidate();
-    void utils.friends.search.invalidate();
-    onDone();
-  }
+  const search = trpc.friends.search.useQuery({ query: query.trim() }, { enabled: query.trim().length > 0 });
 
   return (
     <div className="mb-2 rounded-xl border border-sand/12 bg-slatebg/40 p-2">
       <input
         value={query}
+        maxLength={64}
+        aria-label="Search by name or email"
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Search by name or email…"
         className="w-full rounded-lg border border-sand/12 bg-slatebg/60 px-2.5 py-1.5 text-xs outline-none focus:border-cobalt/50"
       />
+      {search.isError && <p className="mt-2 text-xs text-coral">Couldn’t search right now.</p>}
       {search.data && search.data.length > 0 && (
         <div className="mt-2 space-y-1">
           {search.data.map((p) => (
-            <button
+            <div
               key={p.id}
-              onClick={() => add(p.id, p.name)}
               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-slatelight/50"
             >
               <Avatar name={p.name} image={p.image} size={24} className="rounded-full" />
@@ -122,8 +135,8 @@ function AddFriend({ onDone, notify }: { onDone: () => void; notify: (m: string)
                 <span className="block truncate text-xs font-medium">{p.name}</span>
                 <span className="block truncate text-[0.625rem] text-sand/40">{p.email}</span>
               </span>
-              <span className="text-xs font-bold text-cobalt">Add</span>
-            </button>
+              <FriendActions userId={p.id} status="none" notify={notify} onSent={onDone} />
+            </div>
           ))}
         </div>
       )}

@@ -105,7 +105,7 @@ bunx wrangler secret put GITHUB_CLIENT_SECRET
 
 ### Rate limits and other tuning (optional)
 
-- [ ] Override defaults in `backend/wrangler.toml` `[vars]` only if needed: `RATE_LIMIT_AUTH_PER_MIN`, `RATE_LIMIT_CHAT_PER_MIN`, `RATE_LIMIT_LOOKUP_PER_MIN`, `RATE_LIMIT_WRITE_PER_MIN`, `DB_POOL_MAX`.
+- [x] Override defaults in `backend/wrangler.toml` `[vars]` only if needed: `RATE_LIMIT_AUTH_PER_MIN`, `RATE_LIMIT_CHAT_PER_MIN`, `RATE_LIMIT_LOOKUP_PER_MIN`, `RATE_LIMIT_WRITE_PER_MIN`, `DB_POOL_MAX`.
 - [ ] Leave `DB_MIGRATE_ON_BOOT` and `GUEST_REAPER` unset in Cloudflare; the Worker forces migrations off and runs guest purge via the hourly Cron Trigger.
 
 ## 8. Build, validate, and deploy
@@ -120,7 +120,7 @@ bun run --cwd frontend build
 (cd backend && bunx wrangler deploy --dry-run)
 ```
 
-- [ ] Deploy (builds frontend and uploads Worker + static assets):
+- [x] Deploy (builds frontend and uploads Worker + static assets):
 
 ```bash
 bun run deploy
@@ -128,10 +128,10 @@ bun run deploy
 
 ## 9. Post-deploy verification
 
-- [ ] `curl https://your-domain/health` returns healthy.
-- [ ] `curl https://your-domain/ready` reports database readiness.
-- [ ] `curl https://your-domain/metrics` returns 404 without a token (or 401/200 with `METRICS_TOKEN` configured).
+- [x] `curl https://your-domain/health` returns healthy.
+- [x] `curl https://your-domain/ready` reports database readiness.
+- [x] `curl https://your-domain/metrics` returns 404 without a token (or 401/200 with `METRICS_TOKEN` configured).
 - [ ] Sign up, receive/verify email, sign in, and confirm session cookies work over HTTPS.
 - [ ] Create a room, join from a second browser, start a timer, and confirm live state/chat updates arrive over SSE.
 - [ ] Confirm the hourly Cron Trigger runs (Cloudflare Dashboard → Worker → Cron Triggers / Logs).
-- [ ] Verify rollback procedure in `RUNBOOK.md` and keep the Hyperdrive ID and secrets recoverable.
+- [x] Verify rollback procedure in `RUNBOOK.md` and keep the Hyperdrive ID and secrets recoverable.

@@ -41,10 +41,19 @@
     overflow: hidden;
   }
 
-  /* Desktop gets a slightly larger scale; phone sizing stays as-is. */
-  @media (min-width: 1024px) {
-    html {
-      font-size: 112.5%;
+  /* On phones the whole document scrolls; desktop keeps the app fitted. */
+  @media (max-width: 1023px) {
+    html,
+    body,
+    #root {
+      height: auto;
+      min-height: 100%;
+      overflow: visible;
+    }
+
+    body {
+      overflow-x: clip;
+      overscroll-behavior-y: auto;
     }
   }
 

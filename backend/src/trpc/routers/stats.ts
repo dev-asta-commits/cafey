@@ -16,7 +16,7 @@ async function sessionsFor(db: DB, userId: string): Promise<SessionRow[]> {
     .from(focusSession)
     .where(eq(focusSession.userId, userId))
     .orderBy(desc(focusSession.endedAt));
-  return rows.map((r) => ({ minutes: r.minutes, endedAt: r.endedAt }));
+  return rows;
 }
 
 /** All accepted friend ids of `userId`, excluding themselves. */
@@ -71,7 +71,7 @@ export const statsRouter = router({
       const byUser = new Map<string, SessionRow[]>();
       for (const s of allSessions) {
         const arr = byUser.get(s.userId) ?? [];
-        arr.push({ minutes: s.minutes, endedAt: s.endedAt });
+        arr.push(s);
         byUser.set(s.userId, arr);
       }
 
@@ -160,22 +160,36 @@ export const statsRouter = router({
   logSession: protectedProcedure
     .input(
       z.object({
-        minutes: z.number().int().positive().max(24 * 60),
+        minutes: z.number().int().nonnegative().max(24 * 60),
+        extraSeconds: z.number().int().min(0).max(59).default(0),
+        completed: z.boolean().default(true),
         task: z.string().max(200).optional(),
         roomId: z.string().optional(),
+        roomStartedAt: z.number().int().nonnegative().optional(),
+      }).refine(({ minutes, extraSeconds }) => {
+        const seconds = minutes * 60 + extraSeconds;
+        return seconds > 0 && seconds <= 86400;
       }),
     )
     .mutation(async ({ ctx, input }) => {
       enforceLimit(ctx, writeLimiter, 'stats.logSession');
+      // The same room transition can reach several tabs for one member.
+      const id = input.roomId && input.roomStartedAt != null
+        ? JSON.stringify([ctx.user.id, input.roomId, input.roomStartedAt])
+        : crypto.randomUUID();
       const [row] = await ctx.db
         .insert(focusSession)
         .values({
+          id,
           userId: ctx.user.id,
           minutes: input.minutes,
+          extraSeconds: input.extraSeconds,
+          completed: input.completed,
           task: input.task ?? null,
           roomId: input.roomId ?? null,
         })
+        .onConflictDoNothing()
         .returning();
-      return { id: row!.id };
+      return { id: row?.id ?? id };
     }),
 });

@@ -25,14 +25,25 @@ export interface RoomClock {
   totalRounds: number;
 }
 
+export interface TimerRequest {
+  id: string;
+  action: 'start' | 'advance';
+  phase: Exclude<Phase, 'idle'>;
+  durationSec: number;
+  round: number;
+}
+
 export interface PresenceMember {
   userId: string;
   name: string;
   image?: string | null;
   state: PresenceState;
+  timerRequest?: TimerRequest | null;
 }
 
 export interface ChatEvent {
+  /** Live notification attached to the creator's decision in room chat. */
+  timerDecision?: { memberId: string; approved: boolean };
   id: string;
   roomId: string;
   userId: string | null;

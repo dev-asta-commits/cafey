@@ -37,7 +37,7 @@ export function TodayCard({ notify }: { notify: (m: string) => void }) {
     <section className="glass flex min-h-0 shrink-0 flex-col rounded-2xl p-3 shadow-lg">
       <div className="grid grid-cols-3 gap-2">
         <Stat label="Today" value={`${stats.data?.todayPomos ?? 0}`} unit="pomos" tone="text-coral" />
-        <Stat label="Focused" value={`${stats.data?.todayMinutes ?? 0}`} unit="min today" tone="text-mint" />
+        <Stat label="Focused" value={formatMinutes(stats.data?.todayMinutes ?? 0)} unit="today" tone="text-mint" />
         <Stat label="Streak" value={`${stats.data?.streakDays ?? 0}`} unit="days" tone="text-cobalt" />
       </div>
 

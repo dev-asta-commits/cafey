@@ -26,7 +26,7 @@ export function TimerStage(props: Props) {
   const { mode, onMode, solo, room, activeRoom, onEnterRoom, onLeaveRoom, task, onTask } = props;
 
   return (
-    <section className="glass flex h-full min-h-0 flex-col rounded-2xl p-3 shadow-xl sm:p-4">
+    <section className="glass flex flex-col rounded-2xl p-3 shadow-xl sm:p-4 lg:h-full lg:min-h-0">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-0.5 rounded-xl bg-slatebg/60 p-0.5">
           <ModeTab active={mode === 'solo'} onClick={() => onMode('solo')} tone="coral">
@@ -82,7 +82,7 @@ function SoloBody({ solo, task, onTask }: { solo: SoloTimer; task: string; onTas
   const tone = PHASE_TONE[solo.phase];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
+    <div className="flex flex-1 flex-col items-center justify-center lg:min-h-0">
       <PhasePicker current={solo.phase} onPick={solo.choosePhase} />
 
       <TimerRing progress={solo.progress} color={tone.ring} active={solo.running}>
@@ -103,13 +103,13 @@ function SoloBody({ solo, task, onTask }: { solo: SoloTimer; task: string; onTas
           </button>
         ) : (
           <button onClick={solo.start} className="w-24 rounded-xl bg-coral px-3 py-2 text-sm font-bold text-on-accent transition hover:brightness-110 lg:w-28">
-            Start
+            {solo.progress > 0 ? 'Resume' : 'Start'}
           </button>
         )}
-        <button onClick={solo.skip} className="btn-ghost w-24 !py-2 text-sm lg:w-28">
+        <button onClick={solo.skip} title={solo.phase === 'focus' ? 'Save elapsed focus time and move to break' : 'Skip break'} className="btn-ghost w-24 !py-2 text-sm lg:w-28">
           Skip
         </button>
-        <button onClick={solo.reset} className="btn-ghost w-24 !py-2 text-sm lg:w-28">
+        <button onClick={solo.reset} title="Discard progress and reset the timer" className="btn-ghost w-24 !py-2 text-sm lg:w-28">
           Reset
         </button>
       </div>
@@ -144,10 +144,10 @@ function GroupBody({
   const running = !idle && room.remaining > 0;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
+    <div className="flex flex-1 flex-col items-center justify-center lg:min-h-0">
       <div className="mb-2 flex items-center gap-2 text-xs text-sand/60">
         <span className="inline-flex h-2 w-2 animate-pulse-dot rounded-full bg-mint" />
-        Live · synced to the room clock
+        {room.timerStatus}
       </div>
 
       <TimerRing progress={room.progress} color={tone.ring} active={running}>
@@ -162,17 +162,17 @@ function GroupBody({
       {clock && <RoundPips round={clock.round} total={clock.totalRounds} />}
 
       <div className="mt-3 flex w-full max-w-[19rem] flex-col gap-3 lg:max-w-[22rem]">
-        <div className="grid w-full grid-cols-2 gap-2">
+        <fieldset disabled={room.timerBusy} className="grid w-full grid-cols-2 gap-2 disabled:opacity-50">
           {idle ? (
             <>
               <button
                 onClick={() => room.start('focus')}
                 className="w-full whitespace-nowrap rounded-xl bg-coral px-2 py-2 text-xs font-bold text-on-accent transition hover:brightness-110 sm:px-3 sm:text-sm"
               >
-                Start focus · {meta.focusMin}m
+                {room.isHost ? 'Start focus' : 'Ask to start'} · {meta.focusMin}m
               </button>
               <button onClick={() => room.start('short')} className="btn-ghost w-full whitespace-nowrap !py-2 text-xs sm:text-sm">
-                Short break
+                {room.isHost ? 'Short break' : 'Ask for break'}
               </button>
             </>
           ) : (
@@ -182,17 +182,17 @@ function GroupBody({
                 className="btn-ghost w-full whitespace-nowrap !py-2 text-xs sm:text-sm"
                 title="Restart the focus phase"
               >
-                Restart
+                {room.isHost ? 'Restart' : 'Ask to restart'}
               </button>
               <button
                 onClick={room.skip}
                 className="w-full whitespace-nowrap rounded-xl bg-cobalt px-2 py-2 text-xs font-bold text-on-cobalt transition hover:brightness-110 sm:px-3 sm:text-sm"
               >
-                Next phase
+                {room.isHost ? 'Next phase' : 'Ask to skip'}
               </button>
             </>
           )}
-        </div>
+        </fieldset>
 
         <TaskField task={task} onTask={onTask} hint="Shared focus intention (optional)" className="w-full" />
       </div>
@@ -225,14 +225,14 @@ function RoomLobby({
     if (code.length < 4) return;
     const res = await joinM.mutateAsync({ code });
     if (!res) return notify('No room found with that code');
-    onEnterRoom({ roomId: res.roomId, code: res.code, name: res.name, focusMin: 25 });
+    onEnterRoom(res);
   }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
     const res = await createM.mutateAsync({ name: name.trim(), focusMin, inviteFriendIds: [] });
-    onEnterRoom({ roomId: res.roomId, code: res.code, name: res.name, focusMin });
+    onEnterRoom(res);
     notify(`Room "${res.name}" created · code ${res.code}`);
   }
 
@@ -363,6 +363,7 @@ function TaskField({
     <div className={className}>
       <input
         value={task}
+        maxLength={200}
         onChange={(e) => onTask(e.target.value)}
         placeholder={hint}
         className="w-full rounded-xl border border-sand/10 bg-slatebg/40 px-3 py-2 text-center text-xs text-sand placeholder:text-sand/30 outline-none transition focus:border-sand/25"

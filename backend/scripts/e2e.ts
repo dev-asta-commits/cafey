@@ -16,7 +16,7 @@ import { eq } from 'drizzle-orm';
 import type { AppRouter } from '../src/trpc/router';
 import { getDb } from '../src/db';
 import { user } from '../src/db/schema';
-import type { ChatEvent, RoomClock } from '@syncfocus/shared';
+import type { ChatEvent, PresenceMember, RoomClock } from '@syncfocus/shared';
 
 const API = 'http://localhost:3000';
 
@@ -216,6 +216,30 @@ async function main() {
   await waitFor(() => (states.length > 0 ? states[0] : undefined), 8_000, 'initial clock');
   check('joiner received the initial clock', states[0]!.roomId === room.roomId);
 
+  const target = { roomId: room.roomId };
+  const memberId = (await b.auth.me.query()).id;
+  let members: PresenceMember[] = [];
+  a.room.onPresence.subscribe(target, { onData: (rows) => { members = rows; } });
+  const pending = () => members.find((m) => m.userId === memberId)?.timerRequest ?? undefined;
+  const nextRequest = (previousId?: string) => waitFor(() => {
+    const request = pending();
+    return request?.id !== previousId ? request : undefined;
+  }, 8000, 'timer request delivered to creator');
+  const rejected = (operation: Promise<unknown>, code: string) =>
+    operation.then(() => false, (error) => error.data?.code === code);
+
+  const initial = await b.room.start.mutate({ ...target, phase: 'short', durationSec: 300 });
+  check('member start leaves room idle', initial.phase === 'idle' && initial.startedAt === null);
+  const first = await nextRequest();
+  const decision = { ...target, memberId, requestId: first.id, approve: true };
+  check('creator receives requested action', first.phase === 'short' && first.durationSec === 300);
+  check('member cannot approve', await rejected(b.room.reviewTimer.mutate(decision), 'FORBIDDEN'));
+  check('one outstanding request per member', await rejected(b.room.skip.mutate(target), 'CONFLICT'));
+  const declined = await a.room.reviewTimer.mutate({ ...decision, approve: false });
+  check('decline leaves clock unchanged', declined.phase === 'idle' && declined.startedAt === null);
+  await waitFor(() => messages.find((m) => m.timerDecision?.memberId === memberId && !m.timerDecision.approved),
+    8000, 'member receives decline notification');
+
   await a.room.start.mutate({ roomId: room.roomId, phase: 'focus', durationSec: 1500 });
 
   const live = await waitFor(
@@ -224,6 +248,29 @@ async function main() {
     'focus state broadcast',
   );
   check('host start broadcast to the joiner', live.phase === 'focus' && live.round >= 1);
+
+  const unchanged = await b.room.skip.mutate(target);
+  check('skip waits for approval', unchanged.phase === 'focus' && unchanged.startedAt === live.startedAt);
+  const second = await nextRequest(first.id);
+  const approval = { ...decision, requestId: second.id };
+  const advanced = await a.room.reviewTimer.mutate(approval);
+  check('approval performs requested skip', advanced.phase === 'short' && advanced.durationSec === 300);
+  await waitFor(() => states.find((s) => s.phase === 'short'), 8000, 'approved state reaches member');
+  check('approval cannot be reused', await rejected(a.room.reviewTimer.mutate(approval), 'CONFLICT'));
+  const restart = await b.room.start.mutate({ ...target, phase: 'focus', durationSec: 1500 });
+  check('approval grants no further control', restart.phase === 'short');
+  const third = await nextRequest(second.id);
+  await a.room.skip.mutate(target);
+  check('creator action invalidates older requests',
+    await rejected(a.room.reviewTimer.mutate({ ...decision, requestId: third.id }), 'CONFLICT'));
+  await b.room.skip.mutate(target);
+  const fourth = await nextRequest(third.id);
+  await a.room.leave.mutate(target);
+  check('members cannot take over when creator leaves', await rejected(b.room.skip.mutate(target), 'CONFLICT'));
+  const rejoined = await a.room.join.mutate({ code: room.code });
+  check('creator retains control on rejoin', rejoined?.hostId === meA.id);
+  check('creator departure clears pending changes',
+    await rejected(a.room.reviewTimer.mutate({ ...decision, requestId: fourth.id }), 'CONFLICT'));
 
   console.log('\n▸ chat');
   await b.room.send.mutate({ roomId: room.roomId, body: 'focusing with you!' });
@@ -235,6 +282,13 @@ async function main() {
   check('chat delivered to the other member', got.name === 'Bob' && got.kind === 'chat');
 
   console.log('\n▸ stats + leaderboard');
+  await a.stats.logSession.mutate({ minutes: 5, completed: false, task: 'skipped' });
+  const partial = await a.stats.me.query({ range: 'all' });
+  check('skip saves five minutes only', partial.todayMinutes === 5 && partial.totalSessions === 0 && partial.todayPomos === 0);
+  const profile = await a.stats.profile.query({ range: 'all' });
+  check('profile distinguishes skipped time', profile.bestDay?.minutes === 5 && profile.bestDay.sessions === 0);
+  const afterSkip = await a.auth.me.query();
+  check('skip leaves streak and pomos unchanged', afterSkip.streakDays === 0 && afterSkip.todayPomos === 0);
   await a.stats.logSession.mutate({ minutes: 25, task: 'e2e' });
   await b.stats.logSession.mutate({ minutes: 50, task: 'e2e' });
   const board = await b.stats.leaderboard.query({ scope: 'global', range: 'all' });
@@ -243,7 +297,16 @@ async function main() {
   check('my own row is flagged', board.some((r) => r.isMe && r.name === 'Bob'));
 
   const summary = await a.stats.me.query({ range: 'all' });
-  check('session counted into my summary', summary.todayPomos >= 1 && summary.totalMinutes >= 25);
+  check('session counted into my summary', summary.todayPomos === 1 && summary.totalMinutes === 30);
+  check('leaderboard includes partial time', board.some((r) => r.userId === meA.id && r.totalMinutes === 30 && r.totalSessions === 1));
+
+  const roomEntry = {
+    minutes: 0, extraSeconds: 30, completed: false, roomId: room.roomId, roomStartedAt: Date.now(),
+  };
+  await a.stats.logSession.mutate(roomEntry);
+  await a.stats.logSession.mutate(roomEntry);
+  const synced = await a.stats.me.query({ range: 'all' });
+  check('repeated room updates credit elapsed seconds once', synced.totalMinutes === 30.5 && synced.todayPomos === 1);
 
   console.log(`\n${failures === 0 ? '✅ E2E PASSED' : `❌ E2E FAILED (${failures})`}\n`);
   process.exit(failures === 0 ? 0 : 1);

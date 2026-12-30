@@ -3,6 +3,7 @@ import { trpc } from '../trpc';
 import type { StatsRange } from '@syncfocus/shared';
 import { formatMinutes } from '../lib/format';
 import { Avatar } from './Avatar';
+import { FriendActions } from './FriendActions';
 import {
   AreaChart,
   BarChart,
@@ -72,15 +73,17 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
       notify('Could not read that image.');
     }
   }
-  const request = trpc.friends.request.useMutation({
-    onSuccess: () => {
-      notify('Friend added — you can compare stats now');
-      void utils.stats.profile.invalidate();
-      void utils.friends.list.invalidate();
-    },
-  });
-
   const data = profile.data;
+  const relationship = trpc.friends.status.useQuery(
+    { friendId: data?.userId ?? '' },
+    { enabled: !!data && !data.isMe, refetchInterval: 15_000 },
+  );
+  const status = relationship.data ?? (data?.isFriend ? 'accepted' : undefined);
+  const friends = trpc.friends.list.useQuery(undefined, {
+    enabled: status === 'accepted',
+    refetchInterval: 15_000,
+  });
+  const online = friends.data?.find((friend) => friend.userId === data?.userId)?.online;
 
   if (profile.isLoading) {
     return (
@@ -108,7 +111,7 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
   const avg = Math.round(data.daily.reduce((sum, d) => sum + d.minutes, 0) / 30);
 
   return (
-    <div className="mx-auto flex h-full min-h-0 w-full max-w-4xl flex-col gap-2.5 overflow-hidden lg:max-w-5xl lg:gap-3 xl:max-w-6xl">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-2.5 lg:h-full lg:min-h-0 lg:max-w-5xl lg:gap-3 lg:overflow-hidden xl:max-w-6xl">
       {onBack && (
         <button onClick={onBack} className="btn-ghost w-fit !px-2.5 !py-1 text-xs">
           <ArrowLeftIcon size={14} />
@@ -154,9 +157,14 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
               {data.isMe && (
                 <span className="chip border-coral/40 text-coral">You</span>
               )}
-              {!data.isMe && data.isFriend && (
+              {!data.isMe && status === 'accepted' && (
                 <span className="chip border-mint/40 text-mint">
                   <FriendshipIcon size={12} /> Friend
+                </span>
+              )}
+              {status === 'accepted' && online !== undefined && (
+                <span className={`text-xs ${online ? 'text-mint' : 'text-sand/60'}`}>
+                  {online ? 'Online' : 'Offline'}
                 </span>
               )}
             </div>
@@ -175,15 +183,13 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
             </p>
           </div>
 
-          {!data.isMe && !data.isFriend && (
-            <button
-              className="btn-primary w-auto !py-1.5 text-xs"
-              disabled={request.isPending}
-              onClick={() => request.mutate({ friendId: data.userId, accept: true })}
-            >
-              <FriendshipIcon size={16} className="mr-2 inline" />
-              {request.isPending ? 'Adding…' : 'Add friend'}
-            </button>
+          {!data.isMe && status && status !== 'accepted' && status !== 'blocked' && (
+            <div className="flex flex-wrap items-center gap-2">
+              {status !== 'none' && (
+                <span className="text-xs text-sand/60">{status === 'incoming' ? 'Friend request' : 'Request sent'}</span>
+              )}
+              <FriendActions userId={data.userId} status={status} notify={notify} />
+            </div>
           )}
         </div>
       </header>
@@ -212,7 +218,7 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
             <Ring
               value={data.summary.todayMinutes}
               max={Math.max(120, data.summary.todayMinutes)}
-              label={`${data.summary.todayMinutes}m`}
+              label={formatMinutes(data.summary.todayMinutes)}
               sub="today"
               size={76}
             />

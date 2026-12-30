@@ -1,5 +1,22 @@
 import { describe, expect, test } from 'bun:test';
-import { resumeStartedAt } from './useSoloTimer';
+import { elapsedSeconds, resumeStartedAt } from './useSoloTimer';
+import { formatClock, formatMinutes } from '../lib/format';
+
+test('skip uses elapsed time at the click and excludes paused time', () => {
+  expect(elapsedSeconds(1500, 1000, 1500, 301000)).toBe(300);
+  expect(elapsedSeconds(1500, null, 1200, 901000)).toBe(300);
+  const resumed = resumeStartedAt(1500, 1200, 901000);
+  expect(elapsedSeconds(1500, resumed, 1200, 921999)).toBe(320);
+  expect(elapsedSeconds(1500, null, 1500, 901000)).toBe(0);
+  expect(elapsedSeconds(1500, 0, 1500, 1600000)).toBe(1500);
+});
+
+test('display matches elapsed whole seconds and hides fractional minutes', () => {
+  expect(formatClock(1499.75)).toBe('25:00');
+  expect(formatClock(0.25)).toBe('00:01');
+  expect(formatMinutes(5 + 7 / 60)).toBe('5m 7s');
+  expect(formatMinutes(29 / 60)).toBe('29s');
+});
 
 /** Mirrors the hook's `remaining` derivation. */
 const remainingAt = (durationSec: number, startedAt: number | null, paused: number, now: number) =>
