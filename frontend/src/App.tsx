@@ -121,7 +121,6 @@ export function App() {
     void utils.invalidate();
   }
 
-  // Zen mode is a keyboard-first feature: `Z` toggles it from anywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
@@ -152,7 +151,6 @@ export function App() {
   const name = me.data?.name ?? session!.user.name ?? 'You';
   const avatarImage = me.data ? (me.data.image ?? null) : (session!.user.image ?? null);
 
-  // Zen mode strips the page down to a lone docked timer.
   if (prefs.zen) {
     return (
       <div className="h-full overflow-hidden">

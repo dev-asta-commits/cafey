@@ -1,9 +1,3 @@
-/**
- * Dependency-free SVG charts for the profile page. Every chart is a plain
- * `<svg>` with a fixed viewBox that scales fluidly, uses the active theme's
- * CSS variables for colour, and is rendered from the `DailyPoint` series the
- * stats router returns.
- */
 import { useState } from 'react';
 import type { DailyPoint } from '@syncfocus/shared';
 import { formatMinutes } from '../lib/format';
@@ -24,8 +18,6 @@ function shortDay(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`);
   return `${d.getUTCDate()}`;
 }
-
-/* ── Daily bars ──────────────────────────────────────────────────────── */
 
 export function BarChart({
   data,
@@ -55,7 +47,6 @@ export function BarChart({
   return (
     <div className="relative">
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: 'auto' }} role="img">
-        {/* gridlines */}
         {[0, 0.5, 1].map((f) => (
           <line
             key={f}
@@ -101,7 +92,6 @@ export function BarChart({
           );
         })}
 
-        {/* x labels — every 5th day plus the last */}
         {data.map((d, i) =>
           i % 5 === 0 || i === data.length - 1 ? (
             <text
@@ -128,8 +118,6 @@ export function BarChart({
     </div>
   );
 }
-
-/* ── Weekly area ─────────────────────────────────────────────────────── */
 
 function smoothPath(pts: Array<[number, number]>): string {
   if (pts.length === 0) return '';
@@ -225,8 +213,6 @@ export function AreaChart({
   );
 }
 
-/* ── Hour-of-day histogram ───────────────────────────────────────────── */
-
 export function HourHistogram({ data, height = 130 }: { data: number[]; height?: number }) {
   const W = 720;
   const H = height;
@@ -271,8 +257,6 @@ export function HourHistogram({ data, height = 130 }: { data: number[]; height?:
     </svg>
   );
 }
-
-/* ── Ring + helpers ──────────────────────────────────────────────────── */
 
 export function Ring({
   value,

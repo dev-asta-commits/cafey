@@ -459,7 +459,6 @@ export const roomRouter = router({
       return { id: row!.id };
     }),
 
-  // ── SSE subscriptions (server-authoritative, PLAN.md §4/§6) ──────
   onState: protectedProcedure
     .input(z.object({ roomId: z.string().max(64) }))
     .subscription(({ ctx, input }) => {

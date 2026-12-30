@@ -42,7 +42,6 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // ── Palette library ────────────────────────────────────────────
   const utils = trpc.useUtils();
   const palettes = trpc.palette.list.useQuery(undefined, { enabled: open });
   const refresh = useCallback(() => void palettes.refetch(), [palettes]);
@@ -77,7 +76,6 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
       .catch(() => setLookupError('That share link is no longer valid.'));
   }, [open, utils]);
 
-  // Close on Escape.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -202,7 +200,6 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
           ))}
         </div>
 
-        {/* ── Preset themes ─────────────────────────────────────── */}
         {tab === 'themes' && (
           <div className="grid grid-cols-2 gap-3">
             {THEMES.map((t) => {
@@ -242,7 +239,6 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
           </div>
         )}
 
-        {/* ── Custom theme ─────────────────────────────────────── */}
         {tab === 'custom' && (
           <div className="space-y-4">
             <p className="text-xs leading-relaxed text-sand/50">
@@ -331,7 +327,6 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
           </div>
         )}
 
-        {/* ── Palette library ──────────────────────────────────── */}
         {tab === 'library' && (
           <div className="space-y-4">
             <p className="text-xs leading-relaxed text-sand/50">
@@ -459,7 +454,6 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
           </div>
         )}
 
-        {/* ── Backgrounds ──────────────────────────────────────── */}
         {tab === 'background' && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
@@ -561,7 +555,6 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
   );
 }
 
-/** The theme's own backdrop, used as the "Theme glow" preset's preview. */
 function resolveThemePage(theme: ThemeId, custom: CustomTheme | null): string {
   return resolveTheme(theme, custom).vars['--sf-page'] ?? 'none';
 }

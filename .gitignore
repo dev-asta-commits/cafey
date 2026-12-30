@@ -6,8 +6,14 @@ dist/
 frontend/dist/
 
 .env
+.ignore
 
-# Never commit emitted JS beside TS sources (R14: shadow copies shadow the .ts)
 backend/src/**/*.js
 backend/test/**/*.js
 backend/drizzle.config.js
+
+CHANGELOG-FOR-AGENTS.md
+DEV-TASKS.md
+RUNBOOK.md
+PRODUCTION.md
+PLAN.md

@@ -1,15 +1,3 @@
-/**
- * Verification for the shared-palette library and guest-account expiry.
- *
- *  • palette save / list / rename-on-collision / remove
- *  • share -> public preview by code -> import into another library
- *  • private palettes are NOT reachable by code
- *  • expired guests: purged with all their data; live guests and non-guests kept
- *  • an expired guest session is rejected immediately (before the reaper runs)
- *
- * Boots the real API the same way e2e.ts / verify-tweaks.ts do.
- * Run from repo root:  bun run verify:tweaks   (or directly with bun)
- */
 import { createTRPCClient, httpBatchLink } from '@trpc/client';
 import { eq } from 'drizzle-orm';
 import type { AppRouter } from '../src/trpc/router';
@@ -117,7 +105,6 @@ async function main() {
   const a = makeClient(alice.cookie);
   const b = makeClient(bob.cookie);
 
-  // ── Palette library ────────────────────────────────────────────────
   console.log('\n▸ palette save + list');
   check('library starts empty', (await a.palette.list.query()).length === 0);
 
@@ -141,7 +128,6 @@ async function main() {
   check('overwrite keeps the new colour', renamed.theme.accent === '#22c55e');
   check('overwrite did not add a row', (await a.palette.list.query()).length === 2);
 
-  // ── Sharing ────────────────────────────────────────────────────────
   console.log('\n▸ private palettes are not reachable by code');
   let leaked = false;
   try {
@@ -198,7 +184,6 @@ async function main() {
   await a.palette.remove.mutate({ id: dupe.id });
   check('owner can delete their palette', (await a.palette.list.query()).length === 1);
 
-  // ── Guest expiry ───────────────────────────────────────────────────
   console.log('\n▸ guest email classification');
   check('guest_abc@… is a guest', isGuestEmail('guest_abc@syncfocus.local'));
   check('alice is not a guest', !isGuestEmail(alice.email));

@@ -1,9 +1,3 @@
-/**
- * Design tokens — single source of truth, mirrored from PLAN.md §2 and
- * `syncfocus_social_pomodoro_app.html`. The frontend imports these into its
- * Tailwind @theme; the backend uses them for anything token-aware (e.g.
- * presence colours) — no hex literals should be duplicated elsewhere.
- */
 export const tokens = {
   colors: {
     mint: '#A7DBD8', // success / live / break / secondary accent
@@ -23,7 +17,7 @@ export const tokens = {
     sans: '"Plus Jakarta Sans", system-ui, sans-serif',
     mono: '"JetBrains Mono", monospace',
   },
-  /** SVG timer ring geometry (PLAN.md §2). */
+  /** SVG timer ring geometry. */
   ring: {
     radius: 112,
     strokeWidth: 12,

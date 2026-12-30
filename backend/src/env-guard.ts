@@ -1,11 +1,4 @@
-/**
- * Production configuration guard (PRODUCTION.md Phase 1/2, R1/R2).
- *
- * Every value in `env.ts` has a dev fallback so local development stays
- * zero-config. In production a missing or placeholder value is a hard boot
- * failure — otherwise the service would silently run on embedded PGlite, a
- * public secret, or localhost auth URLs.
- */
+/** Reject development defaults before serving production traffic. */
 import { env, DEV_AUTH_SECRET } from './env';
 
 export interface ProductionConfig {

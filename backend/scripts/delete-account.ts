@@ -1,6 +1,4 @@
 /**
- * Manual account deletion (Phase 10 privacy — no self-serve deletion flow yet).
- *
  * Deletes an account and all of its data in one run:
  *   - authored messages (including in other users' rooms)
  *   - rooms hosted by the user (cascades room members, messages, focus sessions)

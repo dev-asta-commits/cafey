@@ -10,11 +10,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
-// ───────────────────────────────────────────────────────────────────────────
-// BetterAuth core tables (mirrors `@better-auth/cli generate` output).
 // `name` doubles as the guest display name.
-// ───────────────────────────────────────────────────────────────────────────
-
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
@@ -65,10 +61,6 @@ export const verification = pgTable('verification', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
-
-// ───────────────────────────────────────────────────────────────────────────
-// Application tables (PLAN.md §5).
-// ───────────────────────────────────────────────────────────────────────────
 
 export const friendship = pgTable(
   'friendship',
@@ -171,11 +163,7 @@ export const focusSession = pgTable('focus_session', {
   endedAt: timestamp('ended_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-/**
- * Per-user appearance preferences. One row per user, created lazily on first
- * save. Structured values are stored as JSON text so the shape can evolve
- * without a migration (MVP trade-off).
- */
+/** Preferences are created on first save. */
 export const userPref = pgTable('user_pref', {
   userId: text('user_id')
     .primaryKey()

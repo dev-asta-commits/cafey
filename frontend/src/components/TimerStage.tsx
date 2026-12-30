@@ -76,8 +76,6 @@ function ModeTab({
   );
 }
 
-/* ── Solo ─────────────────────────────────────────────────────────────── */
-
 function SoloBody({ solo, task, onTask }: { solo: SoloTimer; task: string; onTask: (t: string) => void }) {
   const tone = PHASE_TONE[solo.phase];
 
@@ -123,8 +121,6 @@ function SoloBody({ solo, task, onTask }: { solo: SoloTimer; task: string; onTas
     </div>
   );
 }
-
-/* ── Group (live room) ────────────────────────────────────────────────── */
 
 function GroupBody({
   room,
@@ -201,8 +197,6 @@ function GroupBody({
     </div>
   );
 }
-
-/* ── Room lobby (no room yet) ─────────────────────────────────────────── */
 
 function RoomLobby({
   onEnterRoom,
@@ -312,8 +306,6 @@ function RoomLobby({
     </div>
   );
 }
-
-/* ── Shared bits ──────────────────────────────────────────────────────── */
 
 function PhasePicker({ current, onPick }: { current: Phase; onPick: (p: Phase) => void }) {
   const choices: Phase[] = ['focus', 'short', 'long'];

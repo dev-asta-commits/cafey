@@ -39,9 +39,7 @@ export interface UseRoom {
 }
 
 /**
- * Live room channel. The server owns the clock (PLAN.md §4); the client merely
- * renders `computeRemaining(clock, now)` on every tick, so a late joiner lands
- * perfectly in sync with the room.
+ * Late joiners calculate remaining time from the server’s phase start time.
  */
 export function useRoom(
   room: RoomMeta | null,

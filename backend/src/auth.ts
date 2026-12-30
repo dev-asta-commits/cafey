@@ -149,7 +149,6 @@ export function buildAuth(db: DB) {
       updateAge: 60 * 60 * 24,
     },
     advanced: {
-      // secure=true in production so the session cookie is HTTPS-only.
       defaultCookieAttributes: sessionCookieAttributes(env.isProduction),
     },
   });

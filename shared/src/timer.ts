@@ -1,6 +1,4 @@
 /**
- * Timer state math — pure functions, fully unit-testable (PLAN.md §9).
- *
  * The server owns the clock: it stores `{ phase, durationSec, startedAt }` and
  * clients derive the remaining time from `Date.now()`. Nothing here ticks.
  */
@@ -36,7 +34,6 @@ export function nextPhase(
     const isLong = round % totalRounds === 0;
     return { phase: isLong ? 'long' : 'short', round };
   }
-  // coming out of any break → next focus round
   const nextRound = phase === 'idle' ? round : round + 1;
   return { phase: 'focus', round: nextRound };
 }

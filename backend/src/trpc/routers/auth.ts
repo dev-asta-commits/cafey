@@ -31,7 +31,6 @@ export const authRouter = router({
     };
   }),
 
-  /** Update the guest display name and/or avatar image. */
   updateProfile: protectedProcedure
     .input(
       z.object({

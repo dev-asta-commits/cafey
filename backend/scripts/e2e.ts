@@ -1,16 +1,4 @@
-/**
- * End-to-end acceptance test (PLAN.md §9 / M6).
- *
- * Boots the real API process (HTTP + SSE), then drives it with the same
- * tRPC client stack the browser uses — over the wire, with real session
- * cookies. Covers the full MVP loop:
- *
- *   two users sign up → A creates a room → B joins by code →
- *   A starts focus → B's subscription receives the synced clock →
- *   chat travels both ways → sessions land on the leaderboard.
- *
- * Run:  bun run e2e      (from backend/)
- */
+/** Exercises the running API over HTTP and SSE with real session cookies. */
 import { createTRPCClient, httpBatchLink, httpSubscriptionLink, splitLink } from '@trpc/client';
 import { eq } from 'drizzle-orm';
 import type { AppRouter } from '../src/trpc/router';

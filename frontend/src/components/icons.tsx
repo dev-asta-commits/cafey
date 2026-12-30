@@ -1,8 +1,3 @@
-/**
- * Hand-rolled SVG icon set. Everything is inline (no icon-font, no raster
- * logo) and drawn with the active theme's CSS variables, so logos and icons
- * re-colour themselves along with the rest of the UI.
- */
 import type { SVGProps } from 'react';
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
@@ -26,8 +21,6 @@ function Svg({ size = 18, children, ...rest }: IconProps) {
   );
 }
 
-/* ── Brand ───────────────────────────────────────────────────────────── */
-
 export function LogoMark({ size = 32, className }: { size?: number; className?: string }) {
   return (
     <svg
@@ -49,7 +42,6 @@ export function LogoMark({ size = 32, className }: { size?: number; className?: 
         stroke="var(--sf-line)"
         strokeWidth="1.5"
       />
-      {/* timer arc, broken to read as "in progress" */}
       <circle
         cx="20"
         cy="20"
@@ -60,7 +52,6 @@ export function LogoMark({ size = 32, className }: { size?: number; className?: 
         strokeDasharray="49 17"
         transform="rotate(-50 20 20)"
       />
-      {/* clock hands */}
       <path
         d="M20 13.5V20l4.4 2.7"
         stroke="var(--color-sand)"
@@ -68,14 +59,12 @@ export function LogoMark({ size = 32, className }: { size?: number; className?: 
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {/* two synced peers on the orbit */}
       <circle cx="20" cy="5.6" r="2.4" fill="var(--color-coral)" />
       <circle cx="34.4" cy="20" r="2.4" fill="var(--color-mint)" />
     </svg>
   );
 }
 
-/** Mark + wordmark, the one true lockup. */
 export function Logo({ size = 32, showWordmark = true }: { size?: number; showWordmark?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2.5">
@@ -88,8 +77,6 @@ export function Logo({ size = 32, showWordmark = true }: { size?: number; showWo
     </span>
   );
 }
-
-/* ── Generic ─────────────────────────────────────────────────────────── */
 
 export const FlameIcon = (p: IconProps) => (
   <Svg {...p}>
@@ -180,7 +167,6 @@ export const SlidersIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Zen mode — collapse the page to a single docked timer. */
 export const ZenIcon = (p: IconProps) => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="8" />
@@ -189,7 +175,6 @@ export const ZenIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Share — publish a palette under a code others can import. */
 export const ShareIcon = (p: IconProps) => (
   <Svg {...p}>
     <circle cx="17.5" cy="6" r="2.5" />
@@ -199,7 +184,6 @@ export const ShareIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Import — pull a shared palette into your library. */
 export const DownloadIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 3v10.5" />
@@ -208,7 +192,6 @@ export const DownloadIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Save the current palette to your library. */
 export const BookmarkIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M6.5 4h11a1 1 0 0 1 1 1v15l-6.5-4-6.5 4V5a1 1 0 0 1 1-1Z" />

@@ -1,5 +1,3 @@
-/** Shared domain types used by both tRPC routers and the React client. */
-
 export type Phase = 'focus' | 'short' | 'long' | 'idle';
 export type PresenceState = 'focus' | 'break' | 'idle';
 export type MessageKind = 'chat' | 'reaction' | 'system';
@@ -14,7 +12,7 @@ export const DEFAULT_DURATIONS = {
   long: 15 * 60,
 } as const;
 
-/** Authoritative room clock payload (PLAN.md §4). */
+/** Authoritative room clock payload. */
 export interface RoomClock {
   roomId: string;
   phase: Phase;
@@ -68,8 +66,6 @@ export interface LeaderboardRow extends StatsSummary {
   image?: string | null;
 }
 
-// ── Charts / profile ──────────────────────────────────────────────────────
-
 /** One bucket of a time series. `date` is a UTC day (or week-start) key. */
 export interface DailyPoint {
   date: string;
@@ -77,7 +73,6 @@ export interface DailyPoint {
   sessions: number;
 }
 
-/** Everything a profile page renders — own profile or someone else's. */
 export interface ProfileData {
   userId: string;
   name: string;
@@ -96,8 +91,6 @@ export interface ProfileData {
   isMe: boolean;
   isFriend: boolean;
 }
-
-// ── Preferences (theme / background / zen mode) ───────────────────────────
 
 export type ThemeId =
   | 'midnight'

@@ -9,7 +9,6 @@ interface Props {
   room: UseRoom;
   mode: Mode;
   activeRoom: RoomMeta | null;
-  /** Leave zen mode and bring the full page back. */
   onExit: () => void;
 }
 

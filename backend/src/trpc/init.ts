@@ -17,7 +17,6 @@ export interface Context {
   auth: Auth;
   user: SessionUser | null;
   sessionId?: string;
-  /** Correlates HTTP/WS requests with log lines. */
   requestId?: string;
   /** Client IP (resolved behind the proxy) for rate limiting. */
   ip?: string;

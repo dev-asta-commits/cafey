@@ -62,7 +62,6 @@ export const friendsRouter = router({
       ))
       .where(inArray(user.id, ids));
 
-    // Live state + room, if the friend is currently in a room.
     const memberships = await ctx.db
       .select({
         userId: roomMember.userId,

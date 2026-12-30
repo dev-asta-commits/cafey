@@ -33,7 +33,6 @@ async function main() {
   // Sweep expired guest accounts at boot and hourly thereafter.
   const stopReaper = env.guestReaper ? startGuestReaper(db) : null;
 
-  // ── HTTP + SSE subscriptions: BetterAuth + tRPC ────────────────────────
   const http = Bun.serve({
     port: env.apiPort,
     // 16 MiB covers the largest legitimate body: a 10 MB wallpaper data URL
@@ -46,7 +45,6 @@ async function main() {
   });
   logger.info('boot: HTTP listening', { port: http.port, paths: ['/trpc', '/api/auth', '/health', '/ready', '/metrics'] });
 
-  // ── Graceful shutdown: stop accepting → drain → close DB → exit ────────
   let shuttingDown = false;
   const shutdown = async (signal: string, exitCode = 0) => {
     if (shuttingDown) return;
@@ -60,7 +58,6 @@ async function main() {
 
     try {
       stopReaper?.();
-      // Stop accepting new HTTP requests; no longer cancel in-flight ones.
       const httpDrain = Promise.resolve(http.stop(false)).catch((err) => {
         logger.warn('http drain error', { err });
       });
@@ -87,7 +84,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  // Config/boot failure: structured fatal log, then non-zero exit.
   logger.error('fatal boot error', { err });
   process.exit(1);
 });

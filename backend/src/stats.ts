@@ -1,7 +1,4 @@
-/**
- * Stats aggregation — pure functions over focus-session rows (PLAN.md §9).
- * Streak is derived on read; there is no stored counter to drift.
- */
+/** Streaks are computed from completed sessions on read. */
 import type { StatsSummary, StatsRange, DailyPoint } from '@syncfocus/shared';
 
 export interface SessionRow {
@@ -17,7 +14,7 @@ function seconds(row: SessionRow): number {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** YYYY-MM-DD key in UTC (server-authoritative day boundary for MVP). */
+/** YYYY-MM-DD key in UTC. */
 export function dayKey(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
@@ -91,8 +88,6 @@ export function summarize(
     streakDays: computeStreak(sessions, now),
   };
 }
-
-// ── Chart series (PLAN.md §9 extension) ───────────────────────────────────
 
 function bucketize(sessions: SessionRow[], keyOf: (d: Date) => string): Map<string, DailyPoint> {
   const map = new Map<string, DailyPoint>();

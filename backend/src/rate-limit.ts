@@ -1,11 +1,4 @@
-/**
- * In-process fixed-window rate limiter (PRODUCTION.md Phase 9).
- *
- * Single-process and dependency-free; behind multiple replicas each instance
- * enforces its own window (documented limitation — prefer proxy/WAF limits in
- * front for a hard global cap).
- */
-
+/** Each process or Worker isolate enforces its own fixed window. */
 export interface RateLimitResult {
   allowed: boolean;
   limit: number;

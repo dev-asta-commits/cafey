@@ -119,7 +119,6 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
         </button>
       )}
 
-      {/* ── Identity ─────────────────────────────────────────────── */}
       <header className="glass shrink-0 overflow-hidden rounded-2xl shadow-xl">
         <div className="h-8 bg-coral/25" />
         <div className="flex flex-wrap items-end gap-3 px-3 pb-3">
@@ -194,7 +193,6 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
         </div>
       </header>
 
-      {/* ── Headline numbers ─────────────────────────────────────── */}
       <div className="glass shrink-0 rounded-2xl p-3 shadow-xl">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs font-bold tracking-tight">Focus statistics</h2>
@@ -243,7 +241,6 @@ export function Profile({ userId, onBack, onLeaderboard, notify }: Props) {
         </div>
       </div>
 
-      {/* ── Charts ───────────────────────────────────────────────── */}
       <div className="grid shrink-0 gap-2.5 lg:grid-cols-2">
         <div className="lg:col-span-2">
           <ChartCard title="Daily focus" hint="Minutes completed each of the last 30 days">

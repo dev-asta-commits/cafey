@@ -1,6 +1,4 @@
 /**
- * Repo hygiene guard (PRODUCTION.md Phase 0 / R14).
- *
  * Fails if emitted `.js` files appear beside TypeScript sources under
  * backend/src, backend/test, or backend/drizzle.config.js. A stale .js can
  * shadow its .ts at resolution time, so production could silently run old code.

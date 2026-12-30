@@ -12,7 +12,6 @@ interface Props {
   streakDays: number;
   onSignOut: () => void;
   onOpenAppearance: () => void;
-  /** Zen mode is currently active. */
   zen: boolean;
   onToggleZen: () => void;
 }
@@ -146,7 +145,6 @@ export function TopNav({
         </div>
       </div>
 
-      {/* Mobile nav */}
       <nav className="flex items-center gap-0.5 overflow-x-auto border-t border-sand/10 px-3 py-1 sm:hidden">
         <Tab active={view === 'focus'} onClick={() => onView('focus')}>
           Focus

@@ -30,7 +30,7 @@ function resolveMigrationsFolder(): string {
 
 function resolvePgliteDataDir(): string {
   if (process.env.PGLITE_DATA_DIR) return resolve(process.env.PGLITE_DATA_DIR);
-  // Source layout: backend/src/db → backend/.data/pgdata (unchanged behaviour).
+  // Source layout: backend/src/db → backend/.data/pgdata.
   const parts = import.meta.dir.split(/[\\/]/);
   if (parts.at(-1) === 'db' && parts.at(-2) === 'src') {
     return resolve(import.meta.dir, '../../.data/pgdata');

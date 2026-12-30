@@ -1,6 +1,5 @@
 @import 'tailwindcss';
 
-/* ── Design tokens (PLAN.md §2) ───────────────────────────────────────── */
 @theme {
   --color-mint: #a7dbd8;
   --color-coral: #f85931;
@@ -162,7 +161,6 @@
     font-weight: 600;
   }
 
-  /* Scrollbars that match the active theme. */
   .thin-scroll {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--color-sand) 25%, transparent) transparent;

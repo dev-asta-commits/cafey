@@ -1,13 +1,3 @@
-/**
- * Verification for the "minor tweaks" feature batch:
- *   • prefs round-trip (theme / custom theme / background / zen)
- *   • the free-form widget layout pref is gone (drag/resize was removed)
- *   • stats.profile for your own page AND for another user (public profiles)
- *   • friends request → accept friendship edge
- *
- * Boots the real API the same way e2e.ts does.
- * Run:  bun run backend/scripts/verify-tweaks.ts   (from repo root)
- */
 import { createTRPCClient, httpBatchLink } from '@trpc/client';
 import { eq } from 'drizzle-orm';
 import type { AppRouter } from '../src/trpc/router';

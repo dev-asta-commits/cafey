@@ -1,8 +1,3 @@
-/**
- * Dependency-free Prometheus-style metrics registry (PRODUCTION.md Phase 2/8).
- * Exposed at GET /metrics in Prometheus text exposition format.
- */
-
 export type Labels = Record<string, string>;
 
 function escapeLabel(value: string): string {

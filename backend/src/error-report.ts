@@ -1,12 +1,3 @@
-/**
- * Pluggable error reporter (PRODUCTION.md Phase 2).
- *
- * Every unexpected error funnels through `reportError()`: tRPC internal
- * errors, HTTP handler failures, process-level handlers and background jobs.
- * The default implementation logs a structured line; a Sentry (or similar)
- * transport can be installed with `setErrorReporter()` without touching call
- * sites.
- */
 import { createLogger, serializeError, type Logger } from './log';
 
 const log: Logger = createLogger().child({ component: 'error-reporter' });

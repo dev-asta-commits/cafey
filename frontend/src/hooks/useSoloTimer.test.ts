@@ -41,7 +41,6 @@ describe('resumeStartedAt', () => {
     const resumedAt = resumeStartedAt(1500, left, now);
     expect(remainingAt(1500, resumedAt, left, now)).toBe(900);
 
-    // …and it keeps counting down from there, not from the top.
     expect(remainingAt(1500, resumedAt, left, now + 60_000)).toBe(840);
   });
 

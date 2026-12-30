@@ -100,19 +100,19 @@ export const env = {
   /** Bearer token protecting /metrics; unset disables it in production. */
   metricsToken: readEnv('METRICS_TOKEN') || '',
 
-  // ── Rate limits (per key per minute; 0 disables the limit) ──
+  // Rate limits (per key per minute; 0 disables the limit)
   rateLimitAuthPerMin: int('RATE_LIMIT_AUTH_PER_MIN', 30),
   rateLimitChatPerMin: int('RATE_LIMIT_CHAT_PER_MIN', 60),
   rateLimitLookupPerMin: int('RATE_LIMIT_LOOKUP_PER_MIN', 60),
   rateLimitWritePerMin: int('RATE_LIMIT_WRITE_PER_MIN', 120),
 
-  // ── OAuth providers (optional; a provider is enabled when both values are set) ──
+  // OAuth providers (optional; a provider is enabled when both values are set)
   googleClientId: readEnv('GOOGLE_CLIENT_ID') || '',
   googleClientSecret: readEnv('GOOGLE_CLIENT_SECRET') || '',
   githubClientId: readEnv('GITHUB_CLIENT_ID') || '',
   githubClientSecret: readEnv('GITHUB_CLIENT_SECRET') || '',
 
-  // ── Nodemailer SMTP (optional; without SMTP_HOST links are logged to console) ──
+  // Nodemailer SMTP (optional; without SMTP_HOST links are logged to console)
   smtpHost: readEnv('SMTP_HOST') || '',
   smtpPort: int('SMTP_PORT', 587),
   smtpSecure: readEnv('SMTP_SECURE') === 'true' || readEnv('SMTP_SECURE') === '1',
